@@ -113,11 +113,13 @@ export class FlowsService {
   }
 
   async list(q: ListFlowsQueryDto): Promise<FlowView[]> {
-    return (await this.repo.findMany(q)).map(toFlowView);
+    const profileId = q.profileId ? await this.resolveProfileId(q.profileId) : undefined;
+    return (await this.repo.findMany({ ...q, profileId: profileId ?? undefined })).map(toFlowView);
   }
 
   async metrics(profileId?: string) {
-    const c = await this.repo.countByStatus(profileId);
+    const resolved = profileId ? await this.resolveProfileId(profileId) : undefined;
+    const c = await this.repo.countByStatus(resolved ?? undefined);
     return {
       registered: c.INACTIVE + c.ACTIVE + c.PAUSED + c.PROCESSING,
       executing: c.ACTIVE + c.PROCESSING,
@@ -133,8 +135,15 @@ export class FlowsService {
   async create(dto: CreateFlowDto): Promise<FlowView> {
     this.registry.get(dto.type).validateConfig(dto.config);
     const folderMeta = await this.assertFolder(dto.folderId);
-    const resolvedProfileId = dto.profileId ?? folderMeta?.profileId ?? null;
-    const resolvedProjectSlug = this.normalizeProjectSlug(dto.projectSlug ?? (dto.config as any)?.projectSlug);
+    const rawProfileId = dto.profileId ?? folderMeta?.profileId ?? null;
+    const resolvedProfileId = await this.resolveProfileId(rawProfileId);
+
+    const resolvedProjectSlug = this.normalizeProjectSlug(
+      dto.projectSlug ??
+        (dto.config as any)?.projectSlug ??
+        this.inferProjectSlugFromFolderPath(folderMeta?.path) ??
+        null,
+    );
 
     const hasStateStore = typeof (this.repo as any).upsertFlowState === 'function';
     const { declarativeConfig, declarativeRules, state } = extractStateFromLegacyInputs(
@@ -314,6 +323,14 @@ export class FlowsService {
     return repoAny.hasFlowEventWithExternalId(flowId, externalEventId);
   }
 
+  private async resolveProfileId(profileId?: string | null): Promise<string | null> {
+    if (!profileId) return null;
+    if (typeof (this.repo as any).resolveProfileId === 'function') {
+      return (this.repo as any).resolveProfileId(profileId);
+    }
+    return profileId;
+  }
+
   private async require(id: string) {
     const f = await this.repo.findById(id);
     if (!f) throw new NotFoundException(`Flow ${id} not found`);
@@ -347,6 +364,37 @@ export class FlowsService {
 
   private uniqueTags(tags?: string[]): string[] {
     return [...new Set((tags ?? []).map((t) => t.trim()).filter(Boolean))];
+  }
+
+  private inferProjectSlugFromFolderPath(folderPath?: string | null): string | null {
+    if (!folderPath) return null;
+    const root = folderPath.trim().toLowerCase().split('.')[0];
+    switch (root) {
+      case 'space':
+        return 'lemon-space';
+      case 'arena':
+        return 'lemon-universe';
+      case 'code':
+        return 'lemon-code';
+      case 'home':
+        return 'home';
+      case 'seasons':
+        return 'lemon-seasons';
+      case 'watchers':
+        return 'lemon-watchers';
+      case 'media_hub':
+        return 'lemon-media-hub';
+      case 'ai_neurons':
+        return 'lemon-ai';
+      case 'workspace':
+      case 'focus_modes':
+      case 'event_hooks':
+      case 'infrastructure':
+      case 'archival':
+        return 'lemon-core';
+      default:
+        return null;
+    }
   }
 
   private normalizeProjectSlug(raw?: string | null): string | null | undefined {

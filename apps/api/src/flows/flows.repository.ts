@@ -1,4 +1,4 @@
-import { ConflictException, Injectable } from '@nestjs/common';
+import { BadRequestException, ConflictException, Injectable } from '@nestjs/common';
 import { Flow, FlowOutboxStatus, FlowStatus, Prisma, Tag } from '@prisma/client';
 import * as crypto from 'crypto';
 import { PrismaService } from '../prisma/prisma.service';
@@ -12,6 +12,8 @@ import {
   resolveFlowState,
   toPrismaStateData,
 } from './flow-state.types';
+
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 type Db = PrismaService | Prisma.TransactionClient;
 const include = { tags: { include: { tag: true } }, state: true } satisfies Prisma.FlowInclude;
@@ -68,6 +70,15 @@ export class FlowsRepository {
 
   transaction<T>(fn: (tx: Prisma.TransactionClient) => Promise<T>): Promise<T> {
     return this.prisma.$transaction(fn);
+  }
+
+  async resolveProfileId(raw: string, db: Db = this.prisma): Promise<string> {
+    const trimmed = raw.trim();
+    if (UUID_RE.test(trimmed)) return trimmed;
+    const rows = await db.$queryRaw<{ id: string }[]>`
+      SELECT id::text AS id FROM profiles WHERE LOWER(handle) = LOWER(${trimmed}) LIMIT 1`;
+    if (rows[0]?.id) return rows[0].id;
+    throw new BadRequestException(`Unknown profile identifier "${trimmed}" (expected UUID or handle)`);
   }
 
   async findMany(q: ListFlowsQueryDto): Promise<FlowWithTags[]> {
@@ -300,11 +311,10 @@ export class FlowsRepository {
     return out;
   }
 
-  async getFolderMeta(id: string): Promise<{ id: string; profileId: string | null } | null> {
-    return this.prisma.folder.findUnique({
-      where: { id },
-      select: { id: true, profileId: true },
-    });
+  async getFolderMeta(id: string): Promise<{ id: string; profileId: string | null; path?: string | null } | null> {
+    const rows = await this.prisma.$queryRaw<{ id: string; profileId: string | null; path: string | null }[]>`
+      SELECT id, profile_id AS "profileId", path::text AS path FROM folders WHERE id = ${id}::uuid LIMIT 1`;
+    return rows[0] ?? null;
   }
 
   listSessions(flowId: string) {
