@@ -18,6 +18,7 @@ export interface ObserverSelectorConfig {
 
 const MAX_SEEN_EVENT_IDS = 1000;
 const OBSERVER_CACHE_TTL_MS = 30_000;
+const MAX_HOP_COUNT = 4;
 
 @Injectable()
 export class LemonBusRelayService implements OnModuleInit, OnModuleDestroy {
@@ -38,6 +39,7 @@ export class LemonBusRelayService implements OnModuleInit, OnModuleDestroy {
   onModuleInit(): void {
     this.outboundSub = this.eventBus.stream$().subscribe((packet) => {
       if (packet.metadata?.source === 'stack-bus-observer') return;
+      if (packet.metadata?.stackBusPublished === true) return;
       if (packet.type === 'AGENT_HEARTBEAT') return;
       void this.relayToBus(packet);
     });
@@ -141,6 +143,11 @@ export class LemonBusRelayService implements OnModuleInit, OnModuleDestroy {
     if (envelope.domain === 'flow' && envelope.sourceApp === 'lemon-actions-core') {
       return [];
     }
+    const hopCount = Number(envelope.payload?.hopCount ?? 0);
+    if (Number.isFinite(hopCount) && hopCount >= MAX_HOP_COUNT) {
+      this.logger.warn(`Dropped envelope ${envelope.eventId} (hopCount ${hopCount} >= ${MAX_HOP_COUNT})`);
+      return [];
+    }
     if (this.seenEventIds.has(envelope.eventId)) {
       return [];
     }
@@ -159,13 +166,19 @@ export class LemonBusRelayService implements OnModuleInit, OnModuleDestroy {
     const matchedFlowIds: string[] = [];
     for (const observer of observers) {
       if (!this.matchesObserverSelector(observer, envelope)) continue;
-      matchedFlowIds.push(observer.id);
 
       const cfg = (observer.config ?? {}) as Record<string, any>;
       const selector = (cfg.selector ?? {}) as ObserverSelectorConfig;
       const shouldPersist = selector.persistEvents !== false;
 
       if (shouldPersist) {
+        if (
+          typeof (this.flowsService as any).hasProcessedExternalEvent === 'function' &&
+          (await (this.flowsService as any).hasProcessedExternalEvent(observer.id, envelope.eventId))
+        ) {
+          continue;
+        }
+        matchedFlowIds.push(observer.id);
         try {
           await this.flowsService.appendEvent(observer.id, {
             source: `stack-bus:${envelope.sourceApp}`,
@@ -176,6 +189,8 @@ export class LemonBusRelayService implements OnModuleInit, OnModuleDestroy {
               domain: envelope.domain,
               event: envelope.event,
               tags: envelope.tags ?? [],
+              hopCount: hopCount + 1,
+              correlationId: envelope.payload?.correlationId ?? envelope.eventId,
               data: envelope.payload,
             },
           });
@@ -185,6 +200,7 @@ export class LemonBusRelayService implements OnModuleInit, OnModuleDestroy {
           );
         }
       } else {
+        matchedFlowIds.push(observer.id);
         this.eventBus.emit({
           id: envelope.eventId,
           type: 'FLOW_TRIGGER',
@@ -196,19 +212,32 @@ export class LemonBusRelayService implements OnModuleInit, OnModuleDestroy {
           flowType: observer.type,
           timestamp: envelope.timestamp,
           payload: envelope.payload,
-          metadata: { source: 'stack-bus-observer' },
+          metadata: {
+            source: 'stack-bus-observer',
+            hopCount: hopCount + 1,
+            correlationId: envelope.payload?.correlationId ?? envelope.eventId,
+          },
         });
       }
 
       if (Array.isArray(selector.targetFlowIds)) {
         for (const targetId of selector.targetFlowIds) {
+          if (targetId === observer.id) continue;
           await this.flowsService
             .appendEvent(targetId, {
               source: `observer:${observer.id}`,
               eventType: envelope.event.toUpperCase(),
-              payload: envelope.payload,
+              payload: {
+                ...(envelope.payload && typeof envelope.payload === 'object' ? envelope.payload : { value: envelope.payload }),
+                hopCount: hopCount + 1,
+                causationFlowId: observer.id,
+              },
             })
-            .catch(() => {});
+            .catch((err) => {
+              this.logger.warn(
+                `Observer fan-out failed (${observer.id} -> ${targetId}): ${err instanceof Error ? err.message : String(err)}`,
+              );
+            });
         }
       }
     }

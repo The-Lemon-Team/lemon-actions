@@ -1,6 +1,7 @@
 import { BadRequestException } from '@nestjs/common';
 import { Flow, FlowStatus, FlowType } from '@prisma/client';
 import { FlowImpulseType } from '@lemon/core-combinator';
+import { FlowStateSnapshot, resolveFlowState } from '../flow-state.types';
 import { SpaceTowersProjectionReducer } from '../reducers/space-towers.projection-reducer';
 import { ProjectionReducerRegistry } from './projection-reducer.registry';
 
@@ -26,14 +27,19 @@ export interface FlowRuntimeContext {
     orchestratorRules?: unknown;
     updatedAt: Date;
   };
+  /** Mutable runtime state cell backed by flow_states with optimistic versioning. */
+  state: FlowStateSnapshot;
   openSessionIds: string[];
+  /** Atomically patches the dedicated flow_states row inside the active transaction. */
+  patchState(patch: Partial<FlowStateSnapshot>): Promise<FlowStateSnapshot>;
+  /** @deprecated Legacy bridge that routes state updates cleanly without polluting static config. */
   updateConfig(nextConfig: unknown): Promise<void>;
   appendInternalEvent(eventType: string, source: string, payload: Record<string, unknown>): Promise<void>;
   queueImpulse(
     type: FlowImpulseType,
     eventSlug: string,
     payload: Record<string, unknown>,
-    extra?: { id?: string; timestamp?: string; activeSessionIds?: string[] },
+    extra?: { id?: string; timestamp?: string; activeSessionIds?: string[]; metadata?: Record<string, unknown> },
   ): void;
 }
 
@@ -111,8 +117,9 @@ export class TimerFlowHandler extends BaseFlowTypeHandler {
   async onSchedulerTick(ctx: FlowSchedulerContext): Promise<SchedulerMetricKey | null> {
     if (ctx.flow.status !== FlowStatus.ACTIVE) return null;
     const cfg = (ctx.flow.config ?? {}) as { intervalSeconds?: number; lastTickAt?: string };
+    const state = resolveFlowState(ctx.flow as any);
     const intervalSec = cfg.intervalSeconds && cfg.intervalSeconds > 0 ? cfg.intervalSeconds : 60;
-    const lastTick = cfg.lastTickAt ? new Date(cfg.lastTickAt).getTime() : 0;
+    const lastTick = state.lastTickAt ? state.lastTickAt.getTime() : cfg.lastTickAt ? new Date(cfg.lastTickAt).getTime() : 0;
     const elapsed = (ctx.now.getTime() - lastTick) / 1000;
 
     if (elapsed >= intervalSec) {
@@ -159,7 +166,7 @@ export class FsmFlowHandler extends BaseFlowTypeHandler {
       return;
     }
 
-    const currentState = typeof cfg.currentState === 'string' ? cfg.currentState : cfg.initial;
+    const currentState = ctx.state.fsmState ?? (typeof cfg.currentState === 'string' ? cfg.currentState : cfg.initial);
     const stateDef = cfg.states[currentState];
     const transitions = Array.isArray(stateDef?.transitions) ? stateDef.transitions : [];
     const matched = transitions.find((t: any) => t?.event === event.eventType);
@@ -167,18 +174,17 @@ export class FsmFlowHandler extends BaseFlowTypeHandler {
       return;
     }
 
-    const nextConfig = {
-      ...cfg,
-      currentState: matched.target,
-      lastTransition: {
-        from: currentState,
-        to: matched.target,
-        event: event.eventType,
-        at: event.createdAt.toISOString(),
-      },
+    const lastTransition = {
+      from: currentState,
+      to: matched.target,
+      event: event.eventType,
+      at: event.createdAt.toISOString(),
     };
 
-    await ctx.updateConfig(nextConfig);
+    await ctx.patchState({
+      fsmState: matched.target,
+      lastTransition,
+    });
     ctx.queueImpulse(
       'CONTEXT_UPDATED',
       'fsm_transition',
@@ -186,7 +192,11 @@ export class FsmFlowHandler extends BaseFlowTypeHandler {
         previousState: currentState,
         currentState: matched.target,
         event: event.eventType,
-        config: nextConfig,
+        config: {
+          ...cfg,
+          currentState: matched.target,
+          lastTransition,
+        },
       },
       { timestamp: event.createdAt.toISOString() },
     );
@@ -217,7 +227,7 @@ export class CircuitBreakerFlowHandler extends BaseFlowTypeHandler {
     if (event.eventType === 'CIRCUIT_BREAKER_STATE') return;
 
     const cfg = (ctx.flow.config ?? {}) as Record<string, any>;
-    const currentState = cfg.state || 'CLOSED';
+    const currentState = ctx.state.breakerState ?? cfg.state ?? 'CLOSED';
     const isError =
       event.eventType.includes('FAIL') ||
       event.eventType.includes('ERROR') ||
@@ -225,29 +235,30 @@ export class CircuitBreakerFlowHandler extends BaseFlowTypeHandler {
       (typeof event.payload?.statusCode === 'number' && event.payload.statusCode >= 400);
 
     if (isError) {
-      const failCount = (cfg.failureCount || 0) + 1;
+      const failCount = (ctx.state.failureCount ?? cfg.failureCount ?? 0) + 1;
       const threshold = cfg.failureThreshold || 3;
       if (failCount >= threshold && currentState !== 'OPEN') {
-        await this.transitionState(ctx, cfg, 'OPEN', `Trip threshold reached (${failCount}/${threshold})`);
+        await this.transitionState(ctx, failCount, 'OPEN', `Trip threshold reached (${failCount}/${threshold})`);
       } else {
-        await ctx.updateConfig({ ...cfg, failureCount: failCount });
+        await ctx.patchState({ failureCount: failCount });
       }
       return;
     }
 
     if (currentState === 'HALF_OPEN') {
-      const successCount = (cfg.successCount || 0) + 1;
+      const successCount = (ctx.state.successCount ?? cfg.successCount ?? 0) + 1;
       const successThreshold = cfg.successThreshold || 1;
       if (successCount >= successThreshold) {
-        await this.transitionState(ctx, cfg, 'CLOSED', 'Recovery confirmed');
+        await this.transitionState(ctx, ctx.state.failureCount, 'CLOSED', 'Recovery confirmed');
       } else {
-        await ctx.updateConfig({ ...cfg, successCount });
+        await ctx.patchState({ successCount });
       }
     }
   }
 
   evaluateGateCondition(target: Flow, condition: GateConditionShape): string | null {
-    const cbState = (target.config as any)?.state || 'CLOSED';
+    const state = resolveFlowState(target as any);
+    const cbState = state.breakerState ?? (target.config as any)?.state ?? 'CLOSED';
     const expected = condition.expectedState || 'CLOSED';
     if (cbState !== expected) {
       return `Circuit Breaker "${target.name}" is ${cbState}, expected ${expected}`;
@@ -257,9 +268,15 @@ export class CircuitBreakerFlowHandler extends BaseFlowTypeHandler {
 
   async onSchedulerTick(ctx: FlowSchedulerContext): Promise<SchedulerMetricKey | null> {
     const cfg = (ctx.flow.config ?? {}) as { state?: string; openedAt?: string; cooldownSeconds?: number };
-    if (cfg.state !== 'OPEN') return null;
+    const state = resolveFlowState(ctx.flow as any);
+    const breakerState = state.breakerState ?? cfg.state ?? 'CLOSED';
+    if (breakerState !== 'OPEN') return null;
 
-    const openedAt = cfg.openedAt ? new Date(cfg.openedAt).getTime() : new Date(ctx.flow.updatedAt).getTime();
+    const openedAt = state.openedAt
+      ? state.openedAt.getTime()
+      : cfg.openedAt
+        ? new Date(cfg.openedAt).getTime()
+        : new Date(ctx.flow.updatedAt).getTime();
     const cooldownSec = cfg.cooldownSeconds && cfg.cooldownSeconds > 0 ? cfg.cooldownSeconds : 60;
     const elapsed = (ctx.now.getTime() - openedAt) / 1000;
 
@@ -272,17 +289,17 @@ export class CircuitBreakerFlowHandler extends BaseFlowTypeHandler {
 
   private async transitionState(
     ctx: FlowRuntimeContext,
-    cfg: Record<string, any>,
+    failureCount: number,
     state: 'OPEN' | 'CLOSED' | 'HALF_OPEN',
     reason: string,
   ): Promise<void> {
-    const nowIso = new Date().toISOString();
-    await ctx.updateConfig({
-      ...cfg,
-      state,
-      failureCount: state === 'CLOSED' ? 0 : cfg.failureCount,
-      successCount: state === 'CLOSED' ? 0 : cfg.successCount,
-      openedAt: state === 'OPEN' ? nowIso : cfg.openedAt,
+    const now = new Date();
+    const nowIso = now.toISOString();
+    await ctx.patchState({
+      breakerState: state,
+      failureCount: state === 'CLOSED' ? 0 : failureCount,
+      successCount: state === 'CLOSED' ? 0 : ctx.state.successCount,
+      openedAt: state === 'OPEN' ? now : ctx.state.openedAt,
     });
     await ctx.appendInternalEvent('CIRCUIT_BREAKER_STATE', 'supervisor', {
       state,
@@ -327,7 +344,8 @@ export class BatchFlowHandler extends BaseFlowTypeHandler {
 
   evaluateGateCondition(target: Flow, condition: GateConditionShape): string | null {
     if (!condition.requirePendingItems) return null;
-    const pendingCount = (target.config as any)?.pendingCount ?? 0;
+    const state = resolveFlowState(target as any);
+    const pendingCount = state.pendingCount ?? (target.config as any)?.pendingCount ?? 0;
     if (pendingCount <= 0) {
       return `Batch "${target.name}" has 0 pending items`;
     }
@@ -343,15 +361,22 @@ export class BatchFlowHandler extends BaseFlowTypeHandler {
       windowStartedAt?: string;
       lastItemAt?: string;
     };
-    const pending = cfg.pendingCount ?? 0;
+    const state = resolveFlowState(ctx.flow as any);
+    const pending = state.pendingCount ?? cfg.pendingCount ?? 0;
     if (pending <= 0) return null;
 
     const maxWait = cfg.maxWaitSeconds && cfg.maxWaitSeconds > 0 ? cfg.maxWaitSeconds : 60;
     const idleTimeout = cfg.idleTimeoutSeconds && cfg.idleTimeoutSeconds > 0 ? cfg.idleTimeoutSeconds : 10;
-    const windowStart = cfg.windowStartedAt
-      ? new Date(cfg.windowStartedAt).getTime()
-      : new Date(ctx.flow.updatedAt).getTime();
-    const lastItem = cfg.lastItemAt ? new Date(cfg.lastItemAt).getTime() : windowStart;
+    const windowStart = state.windowStartedAt
+      ? state.windowStartedAt.getTime()
+      : cfg.windowStartedAt
+        ? new Date(cfg.windowStartedAt).getTime()
+        : new Date(ctx.flow.updatedAt).getTime();
+    const lastItem = state.lastItemAt
+      ? state.lastItemAt.getTime()
+      : cfg.lastItemAt
+        ? new Date(cfg.lastItemAt).getTime()
+        : windowStart;
 
     const waitElapsed = (ctx.now.getTime() - windowStart) / 1000;
     const idleElapsed = (ctx.now.getTime() - lastItem) / 1000;
@@ -386,11 +411,11 @@ export class ProjectionFlowHandler extends BaseFlowTypeHandler {
     event: { eventType: string; source: string; payload: Record<string, unknown>; createdAt: Date },
   ): Promise<void> {
     const cfg = (ctx.flow.config ?? {}) as Record<string, any>;
-    const prevState = (cfg.projectionState ?? {}) as Record<string, any>;
+    const prevState = (ctx.state.projectionState ?? cfg.projectionState ?? {}) as Record<string, any>;
     const reducer = this.reducerRegistry.resolve(cfg, event.eventType);
     const updatedProjection = reducer.reduce(prevState, event.eventType, event.payload, cfg, event.createdAt);
 
-    await ctx.updateConfig({ ...cfg, projectionState: updatedProjection });
+    await ctx.patchState({ projectionState: updatedProjection });
     ctx.queueImpulse('PROJECTION_UPDATED', 'projection_updated', updatedProjection, {
       timestamp: event.createdAt.toISOString(),
     });

@@ -34,6 +34,12 @@ enum ActionType {
   COUNTER
 }
 
+enum FlowOutboxStatus {
+  PENDING
+  PUBLISHED
+  FAILED
+}
+
 model Profile {
   id          String   @id @default(uuid()) @db.Uuid
   handle      String   @unique
@@ -98,6 +104,8 @@ model Flow {
   events        FlowEvent[]
   bufferItems   FlowBufferItem[]
   subscriptions CardFlowSubscription[]
+  state         FlowState?
+  outboxEvents  FlowOutbox[]
 
   @@index([folderId])
   @@index([profileId])
@@ -159,6 +167,59 @@ model FlowBufferItem {
   @@index([flowId, flushedAt])
   @@index([flowId, dedupKey])
   @@map("flow_buffer_items")
+}
+
+model FlowState {
+  flowId          String    @id @map("flow_id") @db.Uuid
+  version         Int       @default(1)
+  fsmState        String?   @map("fsm_state")
+  lastTransition  Json?     @map("last_transition")
+  breakerState    String?   @map("breaker_state")
+  failureCount    Int       @default(0) @map("failure_count")
+  successCount    Int       @default(0) @map("success_count")
+  openedAt        DateTime? @map("opened_at")
+  pendingCount    Int       @default(0) @map("pending_count")
+  windowStartedAt DateTime? @map("window_started_at")
+  lastItemAt      DateTime? @map("last_item_at")
+  lastFlushedAt   DateTime? @map("last_flushed_at")
+  lastTickAt      DateTime? @map("last_tick_at")
+  projectionState Json?     @map("projection_state")
+  pendingQueue    Json?     @map("pending_queue")
+  customState     Json?     @map("custom_state")
+  updatedAt       DateTime  @updatedAt @map("updated_at")
+
+  flow Flow @relation(fields: [flowId], references: [id], onDelete: Cascade)
+
+  @@index([breakerState])
+  @@index([pendingCount])
+  @@index([lastTickAt])
+  @@map("flow_states")
+}
+
+model FlowOutbox {
+  id              String           @id @default(uuid()) @db.Uuid
+  flowId          String?          @map("flow_id") @db.Uuid
+  topic           String
+  impulseType     String           @map("impulse_type")
+  projectSlug     String           @default("lemon-core") @map("project_slug")
+  payload         Json             @default("{}")
+  metadata        Json?
+  dedupKey        String?          @map("dedup_key")
+  correlationId   String?          @map("correlation_id")
+  causationFlowId String?          @map("causation_flow_id") @db.Uuid
+  hopCount        Int              @default(0) @map("hop_count")
+  status          FlowOutboxStatus @default(PENDING)
+  attempts        Int              @default(0)
+  lastError       String?          @map("last_error")
+  createdAt       DateTime         @default(now()) @map("created_at")
+  publishedAt     DateTime?        @map("published_at")
+
+  flow Flow? @relation(fields: [flowId], references: [id], onDelete: Cascade)
+
+  @@index([status, createdAt])
+  @@index([flowId, createdAt])
+  @@index([dedupKey])
+  @@map("flow_outbox")
 }
 
 model Card {

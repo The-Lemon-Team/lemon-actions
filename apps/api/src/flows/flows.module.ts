@@ -8,6 +8,10 @@ import { createDefaultFlowTypeHandlers, FLOW_TYPE_HANDLERS } from './handlers/fl
 import { FlowTypeRegistry } from './handlers/flow-type.registry';
 import { PROJECTION_REDUCERS, ProjectionReducerRegistry } from './handlers/projection-reducer.registry';
 import { LemonBusRelayService } from './lemon-bus-relay.service';
+import { FlowEventMediator } from './mediators/flow-event.mediator';
+import { FlowLifecycleMediator } from './mediators/flow-lifecycle.mediator';
+import { FlowOutboxRelayService } from './mediators/flow-outbox-relay.service';
+import { FlowTaskPoolQuery } from './mediators/flow-task-pool.query';
 import { SpaceTowersProjectionReducer } from './reducers/space-towers.projection-reducer';
 import { ShardRetentionService } from './shard-retention.service';
 import { ShardTelemetryService } from './shard-telemetry.service';
@@ -18,6 +22,10 @@ import { ShardController } from './shard.controller';
   providers: [
     FlowsEventBusService,
     LemonBusRelayService,
+    FlowOutboxRelayService,
+    FlowLifecycleMediator,
+    FlowEventMediator,
+    FlowTaskPoolQuery,
     FlowsService,
     FlowsRepository,
     {
@@ -37,6 +45,10 @@ import { ShardController } from './shard.controller';
   ],
   exports: [
     FlowsService,
+    FlowOutboxRelayService,
+    FlowLifecycleMediator,
+    FlowEventMediator,
+    FlowTaskPoolQuery,
     FlowSchedulerService,
     FlowsEventBusService,
     FlowTypeRegistry,

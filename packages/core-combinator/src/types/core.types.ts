@@ -46,6 +46,13 @@ export interface FlowImpulsePacket<T = Record<string, any>> {
     coalescedCount?: number;
     latencyMs?: number;
     source?: string;
+    fromOutbox?: boolean;
+    outboxId?: string;
+    stackBusPublished?: boolean;
+    correlationId?: string;
+    causationFlowId?: string | null;
+    hopCount?: number;
+    [key: string]: unknown;
   };
 }
 

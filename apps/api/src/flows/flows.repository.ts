@@ -1,11 +1,22 @@
-import { Injectable } from '@nestjs/common';
-import { Flow, FlowStatus, Prisma, Tag } from '@prisma/client';
+import { ConflictException, Injectable } from '@nestjs/common';
+import { Flow, FlowOutboxStatus, FlowStatus, Prisma, Tag } from '@prisma/client';
+import * as crypto from 'crypto';
 import { PrismaService } from '../prisma/prisma.service';
 import { ListFlowsQueryDto } from './flow.dto';
+import {
+  FlowOutboxInput,
+  FlowOutboxRecord,
+  FlowStateSnapshot,
+  overlayStateOntoConfig,
+  overlayStateOntoRules,
+  resolveFlowState,
+  toPrismaStateData,
+} from './flow-state.types';
 
 type Db = PrismaService | Prisma.TransactionClient;
-const include = { tags: { include: { tag: true } } } satisfies Prisma.FlowInclude;
+const include = { tags: { include: { tag: true } }, state: true } satisfies Prisma.FlowInclude;
 export type FlowWithTags = Prisma.FlowGetPayload<{ include: typeof include }>;
+export type FlowLiteWithState = Flow & { state?: Partial<FlowStateSnapshot> | Record<string, any> | null };
 
 /** API shape (camelCase, tags flattened) expected by the Angular frontend. */
 export interface FlowView {
@@ -21,11 +32,13 @@ export interface FlowView {
   tags: { id: string; name: string; colorHex?: string }[];
   config?: unknown;
   orchestratorRules?: unknown;
+  state?: FlowStateSnapshot;
   createdAt: Date;
   updatedAt: Date;
 }
 
 export function toFlowView(f: FlowWithTags): FlowView {
+  const resolvedState = f.state ? resolveFlowState(f as any) : undefined;
   return {
     id: f.id,
     name: f.name,
@@ -41,8 +54,9 @@ export function toFlowView(f: FlowWithTags): FlowView {
       name: t.tag.name,
       colorHex: t.tag.colorHex ?? undefined,
     })),
-    config: f.config ?? undefined,
-    orchestratorRules: f.orchestratorRules ?? undefined,
+    config: overlayStateOntoConfig(f.type, f.config ?? undefined, resolvedState),
+    orchestratorRules: overlayStateOntoRules(f.orchestratorRules ?? undefined, resolvedState),
+    ...(resolvedState ? { state: resolvedState } : {}),
     createdAt: f.createdAt,
     updatedAt: f.updatedAt,
   };
@@ -97,8 +111,8 @@ export class FlowsRepository {
   }
 
   /** Lightweight flow lookup without tag joins for hot paths (events, heartbeats, batch). */
-  findByIdLite(id: string, db: Db = this.prisma): Promise<Flow | null> {
-    return db.flow.findUnique({ where: { id } });
+  findByIdLite(id: string, db: Db = this.prisma): Promise<FlowLiteWithState | null> {
+    return db.flow.findUnique({ where: { id }, include: { state: true } });
   }
 
   /**
@@ -114,36 +128,97 @@ export class FlowsRepository {
    * Selects only flows that have active scheduler responsibilities (active timers, lease timeouts,
    * active non-empty batches, OPEN circuit breakers, or scheduled windows) without joining tags.
    */
-  findSchedulableFlows(db: Db = this.prisma): Promise<Flow[]> {
-    return db.$queryRaw<Flow[]>`
+  async findSchedulableFlows(db: Db = this.prisma): Promise<FlowLiteWithState[]> {
+    const rows = await db.$queryRaw<any[]>`
       SELECT
-        id,
-        name,
-        description,
-        type,
-        status,
-        is_exclusive AS "isExclusive",
-        folder_id AS "folderId",
-        profile_id AS "profileId",
-        project_slug AS "projectSlug",
-        config,
-        orchestrator_rules AS "orchestratorRules",
-        created_at AS "createdAt",
-        updated_at AS "updatedAt"
-      FROM flows
+        f.id,
+        f.name,
+        f.description,
+        f.type,
+        f.status,
+        f.is_exclusive AS "isExclusive",
+        f.folder_id AS "folderId",
+        f.profile_id AS "profileId",
+        f.project_slug AS "projectSlug",
+        f.config,
+        f.orchestrator_rules AS "orchestratorRules",
+        f.created_at AS "createdAt",
+        f.updated_at AS "updatedAt",
+        fs.version AS "fsVersion",
+        fs.fsm_state AS "fsFsmState",
+        fs.last_transition AS "fsLastTransition",
+        fs.breaker_state AS "fsBreakerState",
+        fs.failure_count AS "fsFailureCount",
+        fs.success_count AS "fsSuccessCount",
+        fs.opened_at AS "fsOpenedAt",
+        fs.pending_count AS "fsPendingCount",
+        fs.window_started_at AS "fsWindowStartedAt",
+        fs.last_item_at AS "fsLastItemAt",
+        fs.last_flushed_at AS "fsLastFlushedAt",
+        fs.last_tick_at AS "fsLastTickAt",
+        fs.projection_state AS "fsProjectionState",
+        fs.pending_queue AS "fsPendingQueue",
+        fs.custom_state AS "fsCustomState"
+      FROM flows f
+      LEFT JOIN flow_states fs ON fs.flow_id = f.id
       WHERE
-        (status = 'ACTIVE' AND type = 'TIMER')
-        OR (status = 'ACTIVE' AND type = 'BATCH' AND COALESCE((config->>'pendingCount')::int, 0) > 0)
-        OR (status = 'ACTIVE' AND (orchestrator_rules->>'leaseTimeoutSeconds') IS NOT NULL)
-        OR (type = 'CIRCUIT_BREAKER' AND config->>'state' = 'OPEN')
+        (f.status = 'ACTIVE' AND f.type = 'TIMER')
         OR (
-          orchestrator_rules->'schedule'->'windows' IS NOT NULL
-          AND jsonb_typeof(orchestrator_rules->'schedule'->'windows') = 'array'
-          AND jsonb_array_length(orchestrator_rules->'schedule'->'windows') > 0
-          AND COALESCE((orchestrator_rules->'schedule'->>'enabled')::boolean, true) = true
+          f.status = 'ACTIVE'
+          AND f.type = 'BATCH'
+          AND COALESCE(fs.pending_count, (f.config->>'pendingCount')::int, 0) > 0
         )
-      ORDER BY created_at ASC
+        OR (f.status = 'ACTIVE' AND (f.orchestrator_rules->>'leaseTimeoutSeconds') IS NOT NULL)
+        OR (
+          f.type = 'CIRCUIT_BREAKER'
+          AND COALESCE(fs.breaker_state, f.config->>'state') = 'OPEN'
+        )
+        OR (
+          f.orchestrator_rules->'schedule'->'windows' IS NOT NULL
+          AND jsonb_typeof(f.orchestrator_rules->'schedule'->'windows') = 'array'
+          AND jsonb_array_length(f.orchestrator_rules->'schedule'->'windows') > 0
+          AND COALESCE((f.orchestrator_rules->'schedule'->>'enabled')::boolean, true) = true
+        )
+      ORDER BY f.created_at ASC
     `;
+
+    return rows.map((r) => {
+      const hasStateRow = r.fsVersion !== null && r.fsVersion !== undefined;
+      return {
+        id: r.id,
+        name: r.name,
+        description: r.description,
+        type: r.type,
+        status: r.status,
+        isExclusive: r.isExclusive,
+        folderId: r.folderId,
+        profileId: r.profileId,
+        projectSlug: r.projectSlug,
+        config: r.config,
+        orchestratorRules: r.orchestratorRules,
+        createdAt: r.createdAt,
+        updatedAt: r.updatedAt,
+        state: hasStateRow
+          ? {
+              version: r.fsVersion,
+              fsmState: r.fsFsmState,
+              lastTransition: r.fsLastTransition,
+              breakerState: r.fsBreakerState,
+              failureCount: r.fsFailureCount,
+              successCount: r.fsSuccessCount,
+              openedAt: r.fsOpenedAt,
+              pendingCount: r.fsPendingCount,
+              windowStartedAt: r.fsWindowStartedAt,
+              lastItemAt: r.fsLastItemAt,
+              lastFlushedAt: r.fsLastFlushedAt,
+              lastTickAt: r.fsLastTickAt,
+              projectionState: r.fsProjectionState,
+              pendingQueue: r.fsPendingQueue,
+              customState: r.fsCustomState,
+            }
+          : null,
+      };
+    });
   }
 
   create(data: Prisma.FlowCreateInput, tagNames: string[], db: Db = this.prisma): Promise<FlowWithTags> {
@@ -431,5 +506,148 @@ export class FlowsRepository {
       deletedEvents: deletedEventsRes.count,
       deletedBufferItems: deletedBufferRes.count,
     };
+  }
+
+  // --- Dedicated FlowState Cell Operations ---
+
+  async getFlowState(flowId: string, db: Db = this.prisma): Promise<FlowStateSnapshot | null> {
+    const row = await db.flowState.findUnique({ where: { flowId } });
+    return row ? (row as unknown as FlowStateSnapshot) : null;
+  }
+
+  async upsertFlowState(
+    flowId: string,
+    patch: Partial<FlowStateSnapshot>,
+    db: Db = this.prisma,
+  ): Promise<FlowStateSnapshot> {
+    const data = toPrismaStateData(patch);
+    const row = await db.flowState.upsert({
+      where: { flowId },
+      create: { flowId, version: 1, ...data },
+      update: { ...data, version: { increment: 1 } },
+    });
+    return row as unknown as FlowStateSnapshot;
+  }
+
+  /**
+   * Optimistic CAS state update: increments `version` only when `expectedVersion` matches.
+   * Throws ConflictException on concurrent modification so Mediator retries cleanly.
+   */
+  async updateFlowStateCas(
+    flowId: string,
+    expectedVersion: number | null | undefined,
+    patch: Partial<FlowStateSnapshot>,
+    db: Db = this.prisma,
+  ): Promise<FlowStateSnapshot> {
+    const data = toPrismaStateData(patch);
+    if (expectedVersion === null || expectedVersion === undefined) {
+      return this.upsertFlowState(flowId, patch, db);
+    }
+
+    const updated = await db.flowState.updateMany({
+      where: { flowId, version: expectedVersion },
+      data: { ...data, version: { increment: 1 } },
+    });
+
+    if (updated.count === 0) {
+      const existing = await db.flowState.findUnique({ where: { flowId } });
+      if (!existing) {
+        return this.upsertFlowState(flowId, patch, db);
+      }
+      throw new ConflictException(
+        `FlowState CAS conflict for flow ${flowId} (expected version ${expectedVersion}, actual ${existing.version})`,
+      );
+    }
+
+    const refreshed = await db.flowState.findUnique({ where: { flowId } });
+    return refreshed as unknown as FlowStateSnapshot;
+  }
+
+  // --- Transactional Outbox & DB-backed Dedup ---
+
+  async enqueueOutbox(inputs: FlowOutboxInput[], db: Db = this.prisma): Promise<FlowOutboxRecord[]> {
+    if (inputs.length === 0) return [];
+    const created: FlowOutboxRecord[] = [];
+    for (const item of inputs) {
+      const id = item.id ?? crypto.randomUUID();
+      const row = await db.flowOutbox.create({
+        data: {
+          id,
+          flowId: item.flowId ?? null,
+          topic: item.topic,
+          impulseType: item.impulseType,
+          projectSlug: item.projectSlug || 'lemon-core',
+          payload: item.payload as Prisma.InputJsonObject,
+          metadata: item.metadata ? (item.metadata as Prisma.InputJsonObject) : Prisma.JsonNull,
+          dedupKey: item.dedupKey ?? null,
+          correlationId: item.correlationId ?? null,
+          causationFlowId: item.causationFlowId ?? null,
+          hopCount: item.hopCount ?? 0,
+          status: FlowOutboxStatus.PENDING,
+        },
+      });
+      created.push(row as unknown as FlowOutboxRecord);
+    }
+    return created;
+  }
+
+  async claimPendingOutboxBatch(limit = 50, db: Db = this.prisma): Promise<FlowOutboxRecord[]> {
+    const rows = await db.$queryRaw<FlowOutboxRecord[]>`
+      SELECT
+        id,
+        flow_id AS "flowId",
+        topic,
+        impulse_type AS "impulseType",
+        project_slug AS "projectSlug",
+        payload,
+        metadata,
+        dedup_key AS "dedupKey",
+        correlation_id AS "correlationId",
+        causation_flow_id AS "causationFlowId",
+        hop_count AS "hopCount",
+        status,
+        attempts,
+        last_error AS "lastError",
+        created_at AS "createdAt",
+        published_at AS "publishedAt"
+      FROM flow_outbox
+      WHERE status = 'PENDING'
+      ORDER BY created_at ASC
+      LIMIT ${limit}
+      FOR UPDATE SKIP LOCKED
+    `;
+    return rows;
+  }
+
+  async markOutboxPublished(ids: string[], db: Db = this.prisma): Promise<void> {
+    if (ids.length === 0) return;
+    await db.flowOutbox.updateMany({
+      where: { id: { in: ids } },
+      data: { status: FlowOutboxStatus.PUBLISHED, publishedAt: new Date() },
+    });
+  }
+
+  async markOutboxFailed(id: string, errorMessage: string, maxAttempts = 5, db: Db = this.prisma): Promise<void> {
+    const row = await db.flowOutbox.findUnique({ where: { id }, select: { attempts: true } });
+    const nextAttempts = (row?.attempts ?? 0) + 1;
+    await db.flowOutbox.update({
+      where: { id },
+      data: {
+        attempts: nextAttempts,
+        lastError: errorMessage.slice(0, 500),
+        status: nextAttempts >= maxAttempts ? FlowOutboxStatus.FAILED : FlowOutboxStatus.PENDING,
+      },
+    });
+  }
+
+  async hasFlowEventWithExternalId(flowId: string, externalEventId: string, db: Db = this.prisma): Promise<boolean> {
+    if (!externalEventId) return false;
+    const rows = await db.$queryRaw<{ id: string }[]>`
+      SELECT id
+      FROM flow_events
+      WHERE flow_id = ${flowId}::uuid AND payload->>'eventId' = ${externalEventId}
+      LIMIT 1
+    `;
+    return rows.length > 0;
   }
 }
