@@ -1,0 +1,16 @@
+.project-map-stage {
+  background:
+    radial-gradient(circle at 28% 38%, rgba(234, 179, 8, 0.08), transparent 44%),
+    radial-gradient(circle at 74% 56%, rgba(139, 92, 246, 0.1), transparent 46%);
+}
+
+@keyframes vectorFlowDash {
+  to {
+    stroke-dashoffset: -26;
+  }
+}
+
+.vector-flow-animated {
+  stroke-dasharray: 8 5;
+  animation: vectorFlowDash 1.15s linear infinite;
+}

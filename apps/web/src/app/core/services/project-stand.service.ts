@@ -3,6 +3,8 @@ import { HttpClient } from '@angular/common/http';
 import { BehaviorSubject, Observable, tap } from 'rxjs';
 import {
   MachineSummary,
+  ProjectMapLayoutMode,
+  ProjectMapSnapshot,
   ProjectariumAnalytics,
   ProjectStand,
   RegisteredShardView,
@@ -11,6 +13,7 @@ import {
   StandAppStatus,
   StandNoteItem,
 } from '../models/project-stand.models';
+import { buildClientProjectMap } from '../../components/projectarium/project-map.util';
 import { AppEnvironment, AppNetworkMode } from '../models/health-checker.models';
 import { LemonCardColor } from '../models/worker.models';
 import { ProjectSessionLogEntry } from '../models/chronicle-card.models';
@@ -39,6 +42,7 @@ export class ProjectStandService {
   private readonly analyticsSubject$ = new BehaviorSubject<ProjectariumAnalytics | null>(null);
   private readonly shardsSubject$ = new BehaviorSubject<RegisteredShardView[]>([]);
   private readonly shardAnalyticsSubject$ = new BehaviorSubject<ShardAnalyticsSummary | null>(null);
+  private readonly projectMapSubject$ = new BehaviorSubject<ProjectMapSnapshot | null>(null);
 
   readonly allStands$: Observable<ProjectStand[]> = this.stands$.asObservable();
   readonly selectedMachineId$: Observable<string> = this.selectedMachineIdSubject$.asObservable();
@@ -47,6 +51,7 @@ export class ProjectStandService {
   readonly analytics$: Observable<ProjectariumAnalytics | null> = this.analyticsSubject$.asObservable();
   readonly shards$: Observable<RegisteredShardView[]> = this.shardsSubject$.asObservable();
   readonly shardAnalytics$: Observable<ShardAnalyticsSummary | null> = this.shardAnalyticsSubject$.asObservable();
+  readonly projectMap$: Observable<ProjectMapSnapshot | null> = this.projectMapSubject$.asObservable();
 
   private nextDynamicPort = 4320;
 
@@ -124,6 +129,23 @@ export class ProjectStandService {
         }
       },
       error: () => {},
+    });
+  }
+
+  fetchProjectMap(layout: ProjectMapLayoutMode = 'ORBITAL'): void {
+    // Emit immediate client-side snapshot from loaded stands so UI renders without waiting
+    this.projectMapSubject$.next(buildClientProjectMap(this.stands$.getValue(), layout));
+
+    this.http.get<ProjectMapSnapshot>(`${PROJECTARIUM_API_BASE}/map?layout=${layout}`).subscribe({
+      next: (snapshot) => {
+        if (snapshot && Array.isArray(snapshot.nodes) && Array.isArray(snapshot.edges)) {
+          this.projectMapSubject$.next(snapshot);
+        }
+      },
+      error: () => {
+        // Keep the client-built snapshot from current Projectarium stands
+        this.projectMapSubject$.next(buildClientProjectMap(this.stands$.getValue(), layout));
+      },
     });
   }
 

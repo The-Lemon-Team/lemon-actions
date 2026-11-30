@@ -248,4 +248,38 @@ describe('ProjectariumCockpitComponent', () => {
     httpMock.match((req) => !req.url.includes('/api/projectarium/'));
     httpMock.verify();
   });
+
+  it('switches to the Project Map tab and renders registered counts, internal lemon-universe apps, and dependency vectors', async () => {
+    await TestBed.configureTestingModule({
+      imports: [ProjectariumCockpitComponent],
+      providers: [provideHttpClient(), provideHttpClientTesting()],
+    }).compileComponents();
+
+    const httpMock = TestBed.inject(HttpTestingController);
+    const fixture = TestBed.createComponent(ProjectariumCockpitComponent);
+    fixture.detectChanges();
+
+    httpMock.match('/api/projectarium/projects').forEach((req) => req.flush([]));
+
+    const mapTab = fixture.nativeElement.querySelector('[data-testid="cockpit-tab-map"]') as HTMLButtonElement;
+    expect(mapTab).not.toBeNull();
+    mapTab.click();
+    fixture.detectChanges();
+
+    // Drain /api/projectarium/map?layout=ORBITAL with a 404 fallback so client-built map renders cleanly
+    httpMock.match('/api/projectarium/map?layout=ORBITAL').forEach((req) =>
+      req.flush('not found', { status: 404, statusText: 'Not Found' }),
+    );
+    fixture.detectChanges();
+
+    const mapView = fixture.nativeElement.querySelector('[data-testid="project-map-view"]') as HTMLElement;
+    expect(mapView).not.toBeNull();
+    expect(fixture.nativeElement.querySelector('[data-testid="project-map-svg"]')).not.toBeNull();
+
+    const universeCountEl = fixture.nativeElement.querySelector('[data-testid="count-universe-internal-apps"]') as HTMLElement;
+    expect(Number(universeCountEl.textContent?.trim())).toBeGreaterThanOrEqual(8);
+
+    httpMock.match((req) => !req.url.includes('/api/projectarium/'));
+    httpMock.verify();
+  });
 });

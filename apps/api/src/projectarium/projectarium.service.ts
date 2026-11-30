@@ -4,7 +4,10 @@ import { ProjectBusClient } from '@lemon/stack-bus';
 import { Observable, Subject } from 'rxjs';
 import { StackBusService } from '../bus/stack-bus.service';
 import {
+  DEFAULT_UNIVERSE_INTERNAL_APPS,
   HealthProbeResult,
+  ProjectMapLayoutMode,
+  ProjectMapSnapshot,
   ProjectariumAnalytics,
   ProjectariumApp,
   ProjectariumAppRunSummary,
@@ -29,6 +32,8 @@ import {
   ProjectariumAppStatus,
   ProjectariumTodoItem,
   ProjectShieldStats,
+  UniverseInternalAppInfo,
+  buildProjectMapSnapshot,
   probeAppHealth,
   resolveAppHost,
   resolveMachineIdentity,
@@ -191,6 +196,60 @@ export class ProjectariumService implements OnModuleInit, OnModuleDestroy {
 
   listProjects(options?: { machineId?: string; includeAllLocal?: boolean }): ProjectariumProject[] {
     return this.engine.listProjectsForViewer(options);
+  }
+
+  async getProjectMap(layoutMode: ProjectMapLayoutMode = 'ORBITAL'): Promise<ProjectMapSnapshot> {
+    const stands = this.engine.listProjectsForViewer({ includeAllLocal: true });
+    const discovered = await this.discoverUniverseInternalApps(stands);
+    return buildProjectMapSnapshot({
+      stands,
+      universeInternalApps: discovered.apps,
+      universeDiscoverySource: discovered.source,
+      layoutMode,
+    });
+  }
+
+  private async discoverUniverseInternalApps(
+    stands: ProjectariumProject[],
+  ): Promise<{ apps: readonly UniverseInternalAppInfo[]; source: 'live' | 'catalog' }> {
+    const candidates: string[] = [];
+    if (process.env.LEMON_UNIVERSE_API_URL) {
+      candidates.push(process.env.LEMON_UNIVERSE_API_URL.replace(/\/+$/, ''));
+    }
+    const universeStand = stands.find((s) => s.slug === 'lemon-universe' || s.slug === 'universe');
+    const apiApp = universeStand?.apps.find(
+      (a) => a.port === 3010 || a.appName.toLowerCase().includes('api') || a.metadata?.['role'] === 'api',
+    );
+    if (apiApp?.healthUrl) {
+      try {
+        const parsed = new URL(apiApp.healthUrl);
+        candidates.push(`${parsed.protocol}//${parsed.host}/api`);
+      } catch {
+        // ignore invalid healthUrl
+      }
+    }
+    candidates.push('http://192.168.1.100:3010/api', 'http://localhost:3010/api');
+
+    for (const baseUrl of Array.from(new Set(candidates))) {
+      try {
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), 1200);
+        try {
+          const res = await fetch(`${baseUrl}/health/apps`, { signal: controller.signal });
+          if (!res.ok) continue;
+          const payload = (await res.json()) as { internalApps?: UniverseInternalAppInfo[] };
+          if (Array.isArray(payload?.internalApps) && payload.internalApps.length > 0) {
+            return { apps: payload.internalApps, source: 'live' };
+          }
+        } finally {
+          clearTimeout(timer);
+        }
+      } catch {
+        // fall through to next candidate or canonical catalog
+      }
+    }
+
+    return { apps: DEFAULT_UNIVERSE_INTERNAL_APPS, source: 'catalog' };
   }
 
   getLocalApps(machineId?: string): ProjectariumPoolItem[] {

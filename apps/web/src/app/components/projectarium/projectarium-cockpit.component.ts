@@ -12,6 +12,7 @@ import { ProjectStandService } from '../../core/services/project-stand.service';
 import { LemonCardColor, getLemonColorDotClass } from '../../core/models/worker.models';
 import {
   ActiveShardTarget,
+  ProjectMapLayoutMode,
   ProjectStand,
   RegisteredShardView,
 } from '../../core/models/project-stand.models';
@@ -20,6 +21,7 @@ import { ProjectStandCardComponent } from '../lemon-workers/project-stand-card.c
 import { CreateStandModalComponent } from '../lemon-workers/create-stand-modal.component';
 import { AddAppModalComponent } from '../lemon-workers/add-app-modal.component';
 import { ProjectariumAnalyticsComponent } from './projectarium-analytics.component';
+import { ProjectMapViewComponent } from './project-map-view.component';
 import { ShardTopologyComponent } from './shard-topology.component';
 
 @Component({
@@ -32,6 +34,7 @@ import { ShardTopologyComponent } from './shard-topology.component';
     CreateStandModalComponent,
     AddAppModalComponent,
     ProjectariumAnalyticsComponent,
+    ProjectMapViewComponent,
     ShardTopologyComponent,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -69,6 +72,16 @@ import { ShardTopologyComponent } from './shard-topology.component';
             >
               <span class="material-symbols-rounded text-sm">domain</span>
               <span>Стенды</span>
+            </button>
+            <button
+              type="button"
+              data-testid="cockpit-tab-map"
+              (click)="switchCockpitView('MAP')"
+              class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer"
+              [class]="getCockpitViewBtnClass(activeCockpitView === 'MAP')"
+            >
+              <span class="material-symbols-rounded text-sm">account_tree</span>
+              <span>Карта проектов</span>
             </button>
             <button
               type="button"
@@ -285,7 +298,14 @@ import { ShardTopologyComponent } from './shard-topology.component';
         </section>
       }
 
-      @if (activeCockpitView === 'ANALYTICS') {
+      @if (activeCockpitView === 'MAP') {
+        <app-project-map-view
+          [snapshot]="standService.projectMap$ | async"
+          [layoutMode]="mapLayoutMode"
+          (layoutChange)="onMapLayoutChange($event)"
+          (refresh)="refreshProjectMap()"
+        />
+      } @else if (activeCockpitView === 'ANALYTICS') {
         <app-projectarium-analytics
           [analytics]="standService.analytics$ | async"
           [selectedDays]="analyticsDays"
@@ -523,7 +543,8 @@ export class ProjectariumCockpitComponent {
   showAddAppModal = false;
   selectedStandIdForAddApp: string | null = null;
 
-  activeCockpitView: 'STANDS' | 'ANALYTICS' | 'SHARDS' = 'STANDS';
+  activeCockpitView: 'STANDS' | 'MAP' | 'ANALYTICS' | 'SHARDS' = 'STANDS';
+  mapLayoutMode: ProjectMapLayoutMode = 'ORBITAL';
   analyticsDays = 30;
   busyShardId: string | null = null;
   shardFeedback = '';
@@ -679,13 +700,24 @@ export class ProjectariumCockpitComponent {
     this.selectedStandIdForAddApp = null;
   }
 
-  switchCockpitView(view: 'STANDS' | 'ANALYTICS' | 'SHARDS'): void {
+  switchCockpitView(view: 'STANDS' | 'MAP' | 'ANALYTICS' | 'SHARDS'): void {
     this.activeCockpitView = view;
-    if (view === 'ANALYTICS') {
+    if (view === 'MAP') {
+      this.refreshProjectMap();
+    } else if (view === 'ANALYTICS') {
       this.standService.fetchAnalytics(this.analyticsDays);
     } else if (view === 'SHARDS') {
       this.refreshShards();
     }
+  }
+
+  refreshProjectMap(): void {
+    this.standService.fetchProjectMap(this.mapLayoutMode);
+  }
+
+  onMapLayoutChange(layout: ProjectMapLayoutMode): void {
+    this.mapLayoutMode = layout;
+    this.standService.fetchProjectMap(layout);
   }
 
   refreshShards(): void {

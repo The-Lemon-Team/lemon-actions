@@ -10,7 +10,11 @@ import {
   Post,
   Query,
 } from '@nestjs/common';
-import { ProjectariumEnvironment, ProjectariumNetworkMode } from '@lemon/projectarium';
+import {
+  ProjectMapLayoutMode,
+  ProjectariumEnvironment,
+  ProjectariumNetworkMode,
+} from '@lemon/projectarium';
 import { ProjectariumService } from './projectarium.service';
 import { TimelineBoardLinkDto, TimelinesSyncService } from './timelines-sync.service';
 import {
@@ -128,6 +132,15 @@ export class ProjectariumController {
   @Get('stats')
   getStats() {
     return this.projectariumService.getStats();
+  }
+
+  /**
+   * Ecosystem Project Map with live Projectarium counts, internal lemon-universe apps, and dependency vectors
+   */
+  @Get('map')
+  getProjectMap(@Query('layout') layout?: string) {
+    const layoutMode: ProjectMapLayoutMode = layout === 'LAYERED' ? 'LAYERED' : 'ORBITAL';
+    return this.projectariumService.getProjectMap(layoutMode);
   }
 
   /**

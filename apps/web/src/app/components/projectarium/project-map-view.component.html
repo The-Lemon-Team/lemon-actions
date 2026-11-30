@@ -1,0 +1,199 @@
+<section class="flex flex-col gap-5" data-testid="project-map-view">
+  <!-- TOP HEADER & LAYOUT CONTROLS -->
+  <div class="p-4 rounded-3xl bg-surface-container-low border border-outline-variant/30 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+    <div class="flex items-center gap-3">
+      <div class="w-10 h-10 rounded-2xl bg-primary-container text-on-primary-container flex items-center justify-center flex-shrink-0">
+        <span class="material-symbols-rounded text-xl">account_tree</span>
+      </div>
+      <div>
+        <div class="flex items-center gap-2 flex-wrap">
+          <h2 class="font-headline-sm text-base font-bold text-on-surface">
+            Карта проектов и векторы зависимостей
+          </h2>
+          @if (snapshot(); as snap) {
+            <span
+              class="px-2 py-0.5 rounded-full text-[10px] font-mono font-bold uppercase"
+              [class]="snap.universeDiscoverySource === 'live' ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300' : 'bg-violet-500/15 text-violet-700 dark:text-violet-300'"
+            >
+              lemon-universe: {{ snap.universeDiscoverySource === 'live' ? 'Live Discovery' : 'Catalog' }}
+            </span>
+          }
+        </div>
+        <p class="text-xs text-on-surface-variant">
+          Подсчёт зарегистрированных стендов и приложений Projectarium + внутренних приложений Lemon Universe и карта направленных связей
+        </p>
+      </div>
+    </div>
+
+    <div class="flex items-center gap-2 flex-wrap">
+      <!-- Layout Switcher -->
+      <div class="flex items-center gap-1 p-1 rounded-xl bg-surface-container-lowest border border-outline-variant/30">
+        <button
+          type="button"
+          data-testid="map-layout-orbital"
+          (click)="layoutChange.emit('ORBITAL')"
+          class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-bold transition-all cursor-pointer"
+          [class]="getSegmentBtnClass(layoutMode() === 'ORBITAL')"
+        >
+          <span class="material-symbols-rounded text-sm">bubble_chart</span>
+          <span>Орбиты</span>
+        </button>
+        <button
+          type="button"
+          data-testid="map-layout-layered"
+          (click)="layoutChange.emit('LAYERED')"
+          class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-bold transition-all cursor-pointer"
+          [class]="getSegmentBtnClass(layoutMode() === 'LAYERED')"
+        >
+          <span class="material-symbols-rounded text-sm">stacked_bar_chart</span>
+          <span>Слои</span>
+        </button>
+      </div>
+
+      <button
+        type="button"
+        data-testid="map-refresh-btn"
+        (click)="refresh.emit()"
+        class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-primary-container text-on-primary-container hover:bg-primary-fixed-dim text-xs font-bold cursor-pointer"
+      >
+        <span class="material-symbols-rounded text-sm">refresh</span>
+        <span>Обновить</span>
+      </button>
+    </div>
+  </div>
+
+  <!-- LIVE COUNTS KPI BAR -->
+  @if (snapshot(); as snap) {
+    <div class="grid grid-cols-2 lg:grid-cols-4 gap-3" data-testid="project-map-counts">
+      <div class="p-4 rounded-2xl bg-surface-container-low border border-outline-variant/25 flex flex-col gap-1">
+        <span class="text-[11px] font-mono text-on-surface-variant">Проекты (стенды Projectarium)</span>
+        <span class="text-2xl font-black font-mono text-on-surface" data-testid="count-registered-projects">
+          {{ snap.counts.registeredProjects }}
+        </span>
+        <span class="text-[10px] text-on-surface-variant">
+          + {{ snap.counts.sharedInfraNodes }} общие шины/библиотеки на карте
+        </span>
+      </div>
+
+      <div class="p-4 rounded-2xl bg-surface-container-low border border-outline-variant/25 flex flex-col gap-1">
+        <span class="text-[11px] font-mono text-on-surface-variant">Приложения Projectarium</span>
+        <span class="text-2xl font-black font-mono text-primary" data-testid="count-registered-apps">
+          {{ snap.counts.registeredApps }}
+        </span>
+        <span class="text-[10px] text-on-surface-variant">
+          {{ snap.counts.onlineRegisteredApps }} online · {{ snap.counts.evictedRegisteredApps }} evicted · {{ snap.counts.localRegisteredApps }} local
+        </span>
+      </div>
+
+      <div class="p-4 rounded-2xl bg-surface-container-low border border-violet-500/30 flex flex-col gap-1">
+        <span class="text-[11px] font-mono text-violet-700 dark:text-violet-300">Внутр. приложения lemon-universe</span>
+        <span class="text-2xl font-black font-mono text-violet-600 dark:text-violet-400" data-testid="count-universe-internal-apps">
+          {{ snap.counts.universeInternalApps }}
+        </span>
+        <span class="text-[10px] text-on-surface-variant">
+          + {{ snap.counts.universeRegisteredApps }} инфра-сервисов на портовом стенде
+        </span>
+      </div>
+
+      <div class="p-4 rounded-2xl bg-surface-container-low border border-outline-variant/25 flex flex-col gap-1">
+        <span class="text-[11px] font-mono text-on-surface-variant">Итого приложений / Векторов</span>
+        <span class="text-2xl font-black font-mono text-emerald-600 dark:text-emerald-400" data-testid="count-combined-apps">
+          {{ snap.counts.combinedTrackedApps }}
+          <span class="text-sm font-bold text-on-surface-variant">/ {{ snap.counts.totalDependencyVectors }}</span>
+        </span>
+        <span class="text-[10px] text-on-surface-variant">
+          {{ snap.counts.totalMapNodes }} узлов на интерактивной карте
+        </span>
+      </div>
+    </div>
+  }
+
+  <!-- FILTER & VECTOR TYPE BAR -->
+  <div class="p-3 rounded-2xl bg-surface-container-low border border-outline-variant/25 flex flex-col xl:flex-row xl:items-center justify-between gap-3">
+    <!-- Scope & Search -->
+    <div class="flex items-center gap-2.5 flex-wrap">
+      <div class="flex items-center gap-1 p-1 rounded-xl bg-surface-container-lowest border border-outline-variant/25">
+        <button
+          type="button"
+          data-testid="map-scope-all"
+          (click)="scopeFilter.set('ALL')"
+          class="px-2.5 py-1 rounded-lg text-xs font-bold transition-all cursor-pointer"
+          [class]="getSegmentBtnClass(scopeFilter() === 'ALL')"
+        >
+          Вся экосистема
+        </button>
+        <button
+          type="button"
+          data-testid="map-scope-universe"
+          (click)="scopeFilter.set('UNIVERSE')"
+          class="px-2.5 py-1 rounded-lg text-xs font-bold transition-all cursor-pointer"
+          [class]="getSegmentBtnClass(scopeFilter() === 'UNIVERSE')"
+        >
+          Lemon Universe + связи
+        </button>
+        <button
+          type="button"
+          data-testid="map-scope-stands"
+          (click)="scopeFilter.set('STANDS')"
+          class="px-2.5 py-1 rounded-lg text-xs font-bold transition-all cursor-pointer"
+          [class]="getSegmentBtnClass(scopeFilter() === 'STANDS')"
+        >
+          Только стенды
+        </button>
+      </div>
+
+      <div class="relative min-w-[210px]">
+        <span class="material-symbols-rounded absolute left-2.5 top-1/2 -translate-y-1/2 text-on-surface-variant text-sm">search</span>
+        <input
+          type="text"
+          [value]="searchQuery()"
+          (input)="onSearchInput($event)"
+          placeholder="Подсветить проект, порт, /route..."
+          class="w-full pl-8 pr-3 py-1.5 rounded-xl bg-surface-container-lowest border border-outline-variant/30 text-xs text-on-surface focus:outline-none focus:ring-2 focus:ring-primary/40"
+        />
+      </div>
+    </div>
+
+    <!-- Dependency Vector Kind Chips -->
+    <div class="flex items-center gap-1.5 flex-wrap">
+      <span class="text-[11px] font-medium text-on-surface-variant mr-1">Векторы:</span>
+      @for (kind of allKinds; track kind) {
+        <button
+          type="button"
+          [attr.data-testid]="'vector-toggle-' + kind"
+          (click)="toggleKind(kind)"
+          class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl border text-[11px] font-mono font-bold transition-all cursor-pointer"
+          [class]="getKindChipClass(kind)"
+        >
+          <span class="w-2 h-2 rounded-full" [class]="getKindDotClass(kind)"></span>
+          <span>{{ getKindLabel(kind) }}</span>
+          <span class="opacity-75">{{ getKindCount(kind) }}</span>
+        </button>
+      }
+    </div>
+  </div>
+
+  <!-- MAIN MAP + INSPECTOR GRID -->
+  <div class="grid grid-cols-1 xl:grid-cols-12 gap-4 items-stretch">
+    <div class="xl:col-span-8">
+      <app-project-map-canvas
+        [nodes]="filteredNodes()"
+        [edges]="filteredEdges()"
+        [selectedNodeId]="selectedNodeId()"
+        [highlightedNodeIds]="highlightedNodeIds()"
+        (selectNode)="selectedNodeId.set($event)"
+      />
+    </div>
+
+    <div class="xl:col-span-4">
+      <app-project-map-inspector
+        [nodes]="snapshot()?.nodes ?? []"
+        [edges]="snapshot()?.edges ?? []"
+        [counts]="snapshot()?.counts ?? null"
+        [universeInternalApps]="snapshot()?.universeInternalApps ?? []"
+        [selectedNodeId]="selectedNodeId()"
+        (selectNode)="selectedNodeId.set($event)"
+      />
+    </div>
+  </div>
+</section>

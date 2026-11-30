@@ -188,3 +188,100 @@ export interface RegisteredShardView {
   customReducers: string[];
   analytics?: ShardAnalyticsEntry | null;
 }
+
+export type ProjectMapDependencyKind =
+  | 'API'
+  | 'SDK'
+  | 'BUS'
+  | 'BRIDGE'
+  | 'INTERNAL'
+  | 'MCP';
+
+export type ProjectMapNodeKind = 'STAND' | 'UNIVERSE_INTERNAL' | 'SHARED_INFRA';
+
+export type ProjectMapLayoutMode = 'ORBITAL' | 'LAYERED';
+
+export interface UniverseInternalAppInfo {
+  id: string;
+  name: string;
+  route: string;
+  category: 'game' | 'productivity' | 'governance' | 'hub';
+  description: string;
+  icon: string;
+  accentColor: string;
+  dependsOn: string[];
+}
+
+export interface ProjectMapNodeAppSummary {
+  id: string;
+  appName: string;
+  port: number;
+  status: string;
+  environment: string;
+  networkMode: string;
+  role?: string;
+  url?: string;
+}
+
+export interface ProjectMapNode {
+  id: string;
+  label: string;
+  subtitle: string;
+  kind: ProjectMapNodeKind;
+  slug: string;
+  group: 'core' | 'universe' | 'domain' | 'infra';
+  status: 'ONLINE' | 'DEGRADED' | 'EVICTED' | 'INTERNAL' | 'UNREGISTERED';
+  icon: string;
+  color: string;
+  x: number;
+  y: number;
+  radius: number;
+  registeredInProjectarium: boolean;
+  appCount: number;
+  onlineAppCount: number;
+  ports: number[];
+  apps: ProjectMapNodeAppSummary[];
+  route?: string;
+  tags: string[];
+  stack: string[];
+  description?: string;
+}
+
+export interface ProjectMapEdge {
+  id: string;
+  sourceId: string;
+  targetId: string;
+  kind: ProjectMapDependencyKind;
+  label: string;
+  protocol?: string;
+  bidirectional?: boolean;
+  weight: number;
+}
+
+export interface ProjectMapCounts {
+  registeredProjects: number;
+  registeredApps: number;
+  onlineRegisteredApps: number;
+  degradedRegisteredApps: number;
+  evictedRegisteredApps: number;
+  localRegisteredApps: number;
+  publicRegisteredApps: number;
+  universeRegisteredApps: number;
+  universeInternalApps: number;
+  combinedTrackedApps: number;
+  sharedInfraNodes: number;
+  totalMapNodes: number;
+  totalDependencyVectors: number;
+  vectorsByKind: Record<ProjectMapDependencyKind, number>;
+}
+
+export interface ProjectMapSnapshot {
+  generatedAt: string;
+  layoutMode: ProjectMapLayoutMode;
+  universeDiscoverySource: 'live' | 'catalog';
+  counts: ProjectMapCounts;
+  nodes: ProjectMapNode[];
+  edges: ProjectMapEdge[];
+  universeInternalApps: UniverseInternalAppInfo[];
+}
+

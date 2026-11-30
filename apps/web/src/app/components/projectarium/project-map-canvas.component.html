@@ -1,0 +1,298 @@
+<div class="relative w-full rounded-3xl bg-surface-container-low border border-outline-variant/30 overflow-hidden shadow-xs">
+  <!-- TOP OVERLAY CONTROLS -->
+  <div class="absolute top-3 left-3 right-3 z-10 flex items-center justify-between gap-2 pointer-events-none">
+    <div class="flex items-center gap-1.5 px-3 py-1.5 rounded-2xl bg-surface-container-lowest/90 backdrop-blur-md border border-outline-variant/30 shadow-2xs pointer-events-auto">
+      <span class="w-2 h-2 rounded-full bg-emerald-500"></span>
+      <span class="text-[11px] font-mono font-bold text-on-surface">
+        {{ positionedNodes().length }} nodes · {{ renderedEdges().length }} vectors
+      </span>
+      @if (activeFocusId(); as focusId) {
+        <button
+          type="button"
+          (click)="selectNode.emit(null); hoveredNodeId.set(null)"
+          class="ml-1.5 px-2 py-0.5 rounded-full bg-primary/15 text-primary text-[10px] font-bold hover:bg-primary/25 cursor-pointer"
+        >
+          Сбросить фокус ({{ focusId }})
+        </button>
+      }
+    </div>
+
+    <div class="flex items-center gap-1 p-1 rounded-2xl bg-surface-container-lowest/90 backdrop-blur-md border border-outline-variant/30 shadow-2xs pointer-events-auto">
+      <button
+        type="button"
+        (click)="zoomOut()"
+        title="Отдалить"
+        class="w-7 h-7 rounded-xl hover:bg-surface-container flex items-center justify-center text-on-surface cursor-pointer"
+      >
+        <span class="material-symbols-rounded text-base">remove</span>
+      </button>
+      <span class="px-1.5 text-[11px] font-mono font-bold text-on-surface-variant min-w-[44px] text-center">
+        {{ (zoom() * 100).toFixed(0) }}%
+      </span>
+      <button
+        type="button"
+        (click)="zoomIn()"
+        title="Приблизить"
+        class="w-7 h-7 rounded-xl hover:bg-surface-container flex items-center justify-center text-on-surface cursor-pointer"
+      >
+        <span class="material-symbols-rounded text-base">add</span>
+      </button>
+      <button
+        type="button"
+        (click)="resetViewport()"
+        title="Сбросить масштаб и позиции узлов"
+        class="px-2 h-7 rounded-xl hover:bg-surface-container flex items-center gap-1 text-[11px] font-bold text-on-surface-variant hover:text-on-surface cursor-pointer"
+      >
+        <span class="material-symbols-rounded text-sm">center_focus_strong</span>
+        <span class="hidden sm:inline">Сброс</span>
+      </button>
+    </div>
+  </div>
+
+  <!-- INTERACTIVE SVG STAGE -->
+  <svg
+    data-testid="project-map-svg"
+    viewBox="0 0 1280 820"
+    class="w-full h-[560px] lg:h-[640px] select-none cursor-grab active:cursor-grabbing project-map-stage"
+    (wheel)="onWheel($event)"
+    (pointerdown)="onCanvasPointerDown($event)"
+    (pointermove)="onPointerMove($event)"
+    (pointerup)="onPointerUp()"
+    (pointerleave)="onPointerUp()"
+  >
+    <defs>
+      <pattern id="map-dot-grid" width="28" height="28" patternUnits="userSpaceOnUse">
+        <circle cx="2" cy="2" r="1.1" fill="currentColor" class="text-on-surface-variant/20" />
+      </pattern>
+
+      <radialGradient id="universe-cluster-glow" cx="50%" cy="50%" r="50%">
+        <stop offset="0%" stop-color="#8b5cf6" stop-opacity="0.16" />
+        <stop offset="100%" stop-color="#8b5cf6" stop-opacity="0" />
+      </radialGradient>
+
+      @for (kind of dependencyKinds; track kind) {
+        <marker
+          [attr.id]="'arrow-' + kind"
+          viewBox="0 0 10 10"
+          refX="8.5"
+          refY="5"
+          markerWidth="6.5"
+          markerHeight="6.5"
+          orient="auto-start-reverse"
+        >
+          <path d="M 0 1.5 L 9 5 L 0 8.5 z" [attr.fill]="getKindStroke(kind)" />
+        </marker>
+        <marker
+          [attr.id]="'arrow-start-' + kind"
+          viewBox="0 0 10 10"
+          refX="1.5"
+          refY="5"
+          markerWidth="6"
+          markerHeight="6"
+          orient="auto"
+        >
+          <path d="M 9 1.5 L 0 5 L 9 8.5 z" [attr.fill]="getKindStroke(kind)" />
+        </marker>
+      }
+    </defs>
+
+    <!-- Background Grid -->
+    <rect x="-600" y="-600" width="2480" height="2020" fill="url(#map-dot-grid)" />
+
+    <g [attr.transform]="stageTransform()">
+      <!-- Lemon-Universe Internal Apps Constellation Halo -->
+      @if (universeOrbitBounds(); as orbit) {
+        <ellipse
+          [attr.cx]="orbit.x"
+          [attr.cy]="orbit.y"
+          [attr.rx]="orbit.rx"
+          [attr.ry]="orbit.ry"
+          fill="url(#universe-cluster-glow)"
+          stroke="#8b5cf6"
+          stroke-opacity="0.26"
+          stroke-width="1.5"
+          stroke-dasharray="6 6"
+        />
+        <text
+          [attr.x]="orbit.x"
+          [attr.y]="orbit.y - orbit.ry + 18"
+          text-anchor="middle"
+          class="fill-violet-500 dark:fill-violet-300 text-[10px] font-mono font-bold tracking-wider uppercase"
+        >
+          Lemon-Universe Internal Apps Cluster
+        </text>
+      }
+
+      <!-- DEPENDENCY VECTORS -->
+      <g class="edges-layer">
+        @for (item of renderedEdges(); track item.edge.id) {
+          <g
+            class="transition-opacity duration-200"
+            [attr.opacity]="item.isDimmed ? 0.16 : item.isHighlighted ? 1 : 0.78"
+            (mouseenter)="hoveredEdgeId.set(item.edge.id)"
+            (mouseleave)="hoveredEdgeId.set(null)"
+          >
+            <!-- Invisible wider hit target for hover -->
+            <path
+              [attr.d]="item.path"
+              fill="none"
+              stroke="transparent"
+              stroke-width="12"
+            />
+            <!-- Base dependency vector -->
+            <path
+              [attr.d]="item.path"
+              fill="none"
+              [attr.stroke]="item.stroke"
+              [attr.stroke-width]="item.strokeWidth"
+              [attr.marker-end]="item.markerEnd"
+              [attr.marker-start]="item.markerStart || null"
+              [attr.stroke-dasharray]="item.edge.kind === 'INTERNAL' ? '4 4' : item.edge.kind === 'BUS' ? '8 5' : null"
+              [class.vector-flow-animated]="item.isHighlighted || item.edge.kind === 'BUS'"
+              stroke-linecap="round"
+            />
+
+            <!-- Edge label pill shown on highlight or hover -->
+            @if (item.isHighlighted) {
+              <g [attr.transform]="'translate(' + item.labelX + ',' + item.labelY + ')'">
+                <rect
+                  x="-64"
+                  y="-11"
+                  width="128"
+                  height="22"
+                  rx="11"
+                  class="fill-surface-container-lowest stroke-outline-variant"
+                  stroke-width="1"
+                />
+                <text
+                  x="0"
+                  y="3.5"
+                  text-anchor="middle"
+                  [attr.fill]="item.stroke"
+                  class="text-[9.5px] font-mono font-bold pointer-events-none"
+                >
+                  {{ getKindShortLabel(item.edge.kind) }} · {{ item.edge.label }}
+                </text>
+              </g>
+            }
+          </g>
+        }
+      </g>
+
+      <!-- PROJECT & APP NODES -->
+      <g class="nodes-layer">
+        @for (node of positionedNodes(); track node.id) {
+          @let isSelected = selectedNodeId() === node.id;
+          @let isDimmed = isNodeDimmed(node.id);
+          @let isHighlightedMatch = highlightedNodeIds().has(node.id);
+
+          <g
+            [attr.data-testid]="'map-node-' + node.id"
+            [attr.transform]="'translate(' + node.x + ',' + node.y + ')'"
+            [attr.opacity]="isDimmed ? 0.25 : 1"
+            class="cursor-pointer transition-opacity duration-200"
+            (pointerdown)="onNodePointerDown($event, node)"
+            (click)="onNodeClick($event, node.id)"
+            (mouseenter)="hoveredNodeId.set(node.id)"
+            (mouseleave)="hoveredNodeId.set(null)"
+          >
+            <!-- Outer selection / match pulse ring -->
+            @if (isSelected || isHighlightedMatch) {
+              <circle
+                [attr.r]="node.radius + 8"
+                fill="none"
+                [attr.stroke]="node.color"
+                stroke-width="2.5"
+                stroke-dasharray="5 3"
+              />
+            }
+
+            <!-- Main node disc -->
+            <circle
+              [attr.r]="node.radius"
+              [attr.fill]="node.color"
+              [attr.fill-opacity]="node.kind === 'UNIVERSE_INTERNAL' ? 0.22 : 0.16"
+              [attr.stroke]="node.color"
+              [attr.stroke-width]="isSelected ? 3 : 2"
+              [attr.stroke-dasharray]="!node.registeredInProjectarium && node.kind === 'STAND' ? '4 3' : null"
+            />
+
+            <!-- Inner core disc -->
+            <circle
+              [attr.r]="node.radius - 7"
+              class="fill-surface-container-lowest/95"
+            />
+
+            <!-- Node label inside/below -->
+            <text
+              y="3"
+              text-anchor="middle"
+              class="fill-on-surface font-mono font-extrabold text-[10px] pointer-events-none"
+            >
+              {{ node.kind === 'UNIVERSE_INTERNAL' ? node.route : node.appCount > 0 ? node.appCount + ' apps' : node.kind === 'SHARED_INFRA' ? 'INFRA' : 'REPO' }}
+            </text>
+
+            <!-- Status dot (top right) -->
+            <circle
+              [attr.cx]="node.radius * 0.72"
+              [attr.cy]="-node.radius * 0.72"
+              r="5.5"
+              [attr.fill]="getNodeStatusColor(node.status)"
+              class="stroke-surface-container-lowest"
+              stroke-width="2"
+            />
+
+            <!-- Registered Projectarium badge (top left) -->
+            @if (node.registeredInProjectarium) {
+              <g [attr.transform]="'translate(' + (-node.radius * 0.75) + ',' + (-node.radius * 0.72) + ')'">
+                <circle r="7" [attr.fill]="node.color" />
+                <text y="3" text-anchor="middle" class="fill-white text-[8px] font-mono font-bold pointer-events-none">P</text>
+              </g>
+            }
+
+            <!-- Node Title Pill below circle -->
+            <g [attr.transform]="'translate(0,' + (node.radius + 15) + ')'">
+              <rect
+                x="-68"
+                y="-10"
+                width="136"
+                height="20"
+                rx="8"
+                class="fill-surface-container-lowest/90 stroke-outline-variant/40"
+                stroke-width="1"
+              />
+              <text
+                y="3.5"
+                text-anchor="middle"
+                class="fill-on-surface text-[10.5px] font-bold pointer-events-none"
+              >
+                {{ node.label.length > 20 ? node.label.slice(0, 19) + '…' : node.label }}
+              </text>
+            </g>
+          </g>
+        }
+      </g>
+    </g>
+  </svg>
+
+  <!-- BOTTOM LEGEND BAR -->
+  <div class="px-4 py-2.5 border-t border-outline-variant/25 bg-surface-container-lowest/80 flex flex-wrap items-center justify-between gap-2 text-[11px]">
+    <div class="flex items-center gap-3 flex-wrap">
+      <span class="inline-flex items-center gap-1.5 text-on-surface-variant">
+        <span class="w-4 h-4 rounded-full bg-amber-500 text-white text-[9px] font-mono font-bold inline-flex items-center justify-center">P</span>
+        <span>Projectarium Stand</span>
+      </span>
+      <span class="inline-flex items-center gap-1.5 text-on-surface-variant">
+        <span class="w-3 h-3 rounded-full border-2 border-violet-500 bg-violet-500/20"></span>
+        <span>Internal lemon-universe App</span>
+      </span>
+      <span class="inline-flex items-center gap-1.5 text-on-surface-variant">
+        <span class="w-3 h-3 rounded-full border-2 border-dashed border-slate-400"></span>
+        <span>Unregistered Repo</span>
+      </span>
+    </div>
+    <span class="text-on-surface-variant font-mono text-[10px]">
+      Кликните узел для фокуса · Перетаскивайте узлы или фон · Колесо мыши — масштаб
+    </span>
+  </div>
+</div>

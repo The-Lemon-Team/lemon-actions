@@ -1,0 +1,260 @@
+<aside
+  data-testid="project-map-inspector"
+  class="rounded-3xl bg-surface-container-low border border-outline-variant/30 p-4 flex flex-col gap-4 h-full max-h-[680px] overflow-y-auto"
+>
+  <!-- SWITCHER: NODE INSPECTOR vs FULL COUNT INVENTORY -->
+  <div class="flex items-center gap-1 p-1 rounded-xl bg-surface-container-lowest border border-outline-variant/25">
+    <button
+      type="button"
+      data-testid="inspector-tab-details"
+      (click)="activeTab.set('INSPECTOR')"
+      class="flex-1 px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer"
+      [class]="getTabBtnClass(activeTab() === 'INSPECTOR')"
+    >
+      Детали узла
+    </button>
+    <button
+      type="button"
+      data-testid="inspector-tab-inventory"
+      (click)="activeTab.set('INVENTORY')"
+      class="flex-1 px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer"
+      [class]="getTabBtnClass(activeTab() === 'INVENTORY')"
+    >
+      Реестр и подсчёт
+    </button>
+  </div>
+
+  @if (activeTab() === 'INVENTORY') {
+    <!-- FULL INVENTORY COUNTER -->
+    <div class="flex flex-col gap-4">
+      @if (counts(); as c) {
+        <div class="p-3 rounded-2xl bg-surface-container-lowest border border-outline-variant/25 grid grid-cols-2 gap-2.5 text-xs">
+          <div>
+            <div class="text-[10px] font-mono text-on-surface-variant">Стендов Projectarium</div>
+            <div class="text-lg font-black font-mono text-on-surface">{{ c.registeredProjects }}</div>
+          </div>
+          <div>
+            <div class="text-[10px] font-mono text-on-surface-variant">Apps в Projectarium</div>
+            <div class="text-lg font-black font-mono text-primary">{{ c.registeredApps }}</div>
+          </div>
+          <div>
+            <div class="text-[10px] font-mono text-on-surface-variant">Внутр. lemon-universe</div>
+            <div class="text-lg font-black font-mono text-violet-600 dark:text-violet-400">{{ c.universeInternalApps }}</div>
+          </div>
+          <div>
+            <div class="text-[10px] font-mono text-on-surface-variant">Всего приложений</div>
+            <div class="text-lg font-black font-mono text-emerald-600 dark:text-emerald-400">{{ c.combinedTrackedApps }}</div>
+          </div>
+        </div>
+      }
+
+      <!-- Projectarium Registered Stands & Apps -->
+      <div class="flex flex-col gap-2">
+        <div class="flex items-center justify-between text-xs font-bold text-on-surface">
+          <span>Projectarium стенды ({{ registeredStandNodes().length }})</span>
+          <span class="font-mono text-[10px] text-on-surface-variant">apps: {{ counts()?.registeredApps ?? 0 }}</span>
+        </div>
+        <div class="flex flex-col gap-1.5">
+          @for (stand of registeredStandNodes(); track stand.id) {
+            <button
+              type="button"
+              (click)="selectNode.emit(stand.id); activeTab.set('INSPECTOR')"
+              class="w-full text-left px-3 py-2 rounded-xl bg-surface-container-lowest hover:bg-surface-container border border-outline-variant/20 flex items-center justify-between gap-2 transition-colors cursor-pointer"
+            >
+              <div class="flex items-center gap-2 min-w-0">
+                <span class="w-2.5 h-2.5 rounded-full flex-shrink-0" [style.backgroundColor]="stand.color"></span>
+                <span class="text-xs font-bold text-on-surface truncate">{{ stand.label }}</span>
+              </div>
+              <span class="px-2 py-0.5 rounded-full text-[10px] font-mono font-bold bg-surface-container text-on-surface-variant flex-shrink-0">
+                {{ stand.appCount }} apps
+              </span>
+            </button>
+          }
+        </div>
+      </div>
+
+      <!-- Internal Lemon-Universe Apps -->
+      <div class="flex flex-col gap-2">
+        <div class="flex items-center justify-between text-xs font-bold text-on-surface">
+          <span>Внутренние lemon-universe ({{ universeInternalApps().length }})</span>
+          <span class="font-mono text-[10px] text-violet-600 dark:text-violet-400">routes</span>
+        </div>
+        <div class="flex flex-col gap-1.5">
+          @for (app of universeInternalApps(); track app.id) {
+            <button
+              type="button"
+              (click)="selectNode.emit(app.id); activeTab.set('INSPECTOR')"
+              class="w-full text-left px-3 py-2 rounded-xl bg-surface-container-lowest hover:bg-surface-container border border-violet-500/20 flex items-center justify-between gap-2 transition-colors cursor-pointer"
+            >
+              <div class="flex flex-col min-w-0">
+                <span class="text-xs font-bold text-on-surface truncate">{{ app.name }}</span>
+                <span class="text-[10px] font-mono text-violet-600 dark:text-violet-400 truncate">{{ app.route }}</span>
+              </div>
+              <span class="px-1.5 py-0.5 rounded-md text-[9px] font-mono uppercase bg-violet-500/15 text-violet-700 dark:text-violet-300 flex-shrink-0">
+                {{ app.category }}
+              </span>
+            </button>
+          }
+        </div>
+      </div>
+    </div>
+  } @else {
+    @if (selectedNode(); as node) {
+    <!-- SELECTED NODE INSPECTOR -->
+    <div class="flex flex-col gap-4">
+      <div class="flex items-start justify-between gap-2">
+        <div class="flex items-center gap-2.5 min-w-0">
+          <div
+            class="w-10 h-10 rounded-2xl flex items-center justify-center flex-shrink-0 text-white shadow-2xs"
+            [style.backgroundColor]="node.color"
+          >
+            <span class="material-symbols-rounded text-xl">{{ node.icon }}</span>
+          </div>
+          <div class="min-w-0">
+            <h3 class="font-headline-sm text-sm font-bold text-on-surface truncate">{{ node.label }}</h3>
+            <p class="text-[11px] font-mono text-on-surface-variant truncate">{{ node.subtitle }}</p>
+          </div>
+        </div>
+        <span
+          class="px-2 py-0.5 rounded-full text-[10px] font-mono font-bold uppercase flex-shrink-0"
+          [class]="getStatusBadgeClass(node.status)"
+        >
+          {{ node.status }}
+        </span>
+      </div>
+
+      @if (node.description) {
+        <p class="text-xs text-on-surface-variant leading-relaxed">
+          {{ node.description }}
+        </p>
+      }
+
+      @if (node.route) {
+        <div class="px-3 py-2 rounded-xl bg-violet-500/10 border border-violet-500/25 flex items-center justify-between text-xs">
+          <span class="text-on-surface-variant font-medium">Внутренний маршрут:</span>
+          <code class="font-mono font-bold text-violet-700 dark:text-violet-300">{{ node.route }}</code>
+        </div>
+      }
+
+      <!-- Registered Apps inside this Stand -->
+      @if (node.apps.length > 0) {
+        <div class="flex flex-col gap-1.5">
+          <span class="text-[10px] font-mono font-bold uppercase text-on-surface-variant">
+            Зарегистрированные приложения ({{ node.apps.length }})
+          </span>
+          @for (app of node.apps; track app.id) {
+            <div class="px-3 py-2 rounded-xl bg-surface-container-lowest border border-outline-variant/25 flex items-center justify-between gap-2 text-xs">
+              <div class="flex flex-col min-w-0">
+                <span class="font-bold text-on-surface truncate">{{ app.appName }}</span>
+                <span class="text-[10px] font-mono text-on-surface-variant truncate">
+                  :{{ app.port }} · {{ app.environment }} · {{ app.networkMode }}
+                </span>
+              </div>
+              <div class="flex items-center gap-1.5 flex-shrink-0">
+                <span class="px-1.5 py-0.5 rounded text-[9px] font-mono font-bold bg-surface-container text-on-surface-variant">
+                  {{ app.status }}
+                </span>
+                @if (isHttpUrl(app.url)) {
+                  <a
+                    [href]="app.url"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    class="w-6 h-6 rounded-lg bg-primary/15 text-primary hover:bg-primary/25 flex items-center justify-center"
+                    title="Открыть URL"
+                  >
+                    <span class="material-symbols-rounded text-xs">open_in_new</span>
+                  </a>
+                }
+              </div>
+            </div>
+          }
+        </div>
+      }
+
+      <!-- Outgoing Dependency Vectors -->
+      <div class="flex flex-col gap-1.5">
+        <span class="text-[10px] font-mono font-bold uppercase text-on-surface-variant">
+          Исходящие векторы ({{ outgoingVectors().length }})
+        </span>
+        @for (item of outgoingVectors(); track item.edge.id) {
+          <button
+            type="button"
+            (click)="selectNode.emit(item.neighbor.id)"
+            class="w-full text-left px-3 py-2 rounded-xl bg-surface-container-lowest hover:bg-surface-container border border-outline-variant/25 flex items-center justify-between gap-2 transition-colors cursor-pointer"
+          >
+            <div class="flex flex-col min-w-0">
+              <div class="flex items-center gap-1.5">
+                <span class="material-symbols-rounded text-xs text-on-surface-variant">arrow_forward</span>
+                <span class="text-xs font-bold text-on-surface truncate">{{ item.neighbor.label }}</span>
+              </div>
+              <span class="text-[10px] font-mono text-on-surface-variant truncate">
+                {{ item.edge.label }}{{ item.edge.protocol ? ' · ' + item.edge.protocol : '' }}
+              </span>
+            </div>
+            <span
+              class="px-1.5 py-0.5 rounded-md border text-[9px] font-mono font-bold flex-shrink-0"
+              [class]="getKindBadgeClass(item.edge.kind)"
+            >
+              {{ item.edge.kind }}
+            </span>
+          </button>
+        } @empty {
+          <div class="text-[11px] text-on-surface-variant px-2 py-1">Нет исходящих зависимостей</div>
+        }
+      </div>
+
+      <!-- Incoming Dependency Vectors -->
+      <div class="flex flex-col gap-1.5">
+        <span class="text-[10px] font-mono font-bold uppercase text-on-surface-variant">
+          Входящие векторы ({{ incomingVectors().length }})
+        </span>
+        @for (item of incomingVectors(); track item.edge.id) {
+          <button
+            type="button"
+            (click)="selectNode.emit(item.neighbor.id)"
+            class="w-full text-left px-3 py-2 rounded-xl bg-surface-container-lowest hover:bg-surface-container border border-outline-variant/25 flex items-center justify-between gap-2 transition-colors cursor-pointer"
+          >
+            <div class="flex flex-col min-w-0">
+              <div class="flex items-center gap-1.5">
+                <span class="material-symbols-rounded text-xs text-on-surface-variant">arrow_back</span>
+                <span class="text-xs font-bold text-on-surface truncate">{{ item.neighbor.label }}</span>
+              </div>
+              <span class="text-[10px] font-mono text-on-surface-variant truncate">
+                {{ item.edge.label }}{{ item.edge.protocol ? ' · ' + item.edge.protocol : '' }}
+              </span>
+            </div>
+            <span
+              class="px-1.5 py-0.5 rounded-md border text-[9px] font-mono font-bold flex-shrink-0"
+              [class]="getKindBadgeClass(item.edge.kind)"
+            >
+              {{ item.edge.kind }}
+            </span>
+          </button>
+        } @empty {
+          <div class="text-[11px] text-on-surface-variant px-2 py-1">Нет входящих зависимостей</div>
+        }
+      </div>
+    </div>
+  } @else {
+    <!-- EMPTY SELECTION SUMMARY -->
+    <div class="flex flex-col gap-3 py-4 text-center items-center">
+      <div class="w-12 h-12 rounded-2xl bg-primary-container text-on-primary-container flex items-center justify-center">
+        <span class="material-symbols-rounded text-2xl">account_tree</span>
+      </div>
+      <div class="flex flex-col gap-1">
+        <h3 class="text-sm font-bold text-on-surface">Выберите узел на карте</h3>
+        <p class="text-xs text-on-surface-variant leading-relaxed">
+          Кликните любой стенд Projectarium или внутреннее приложение Lemon Universe, чтобы подсветить входящие и исходящие векторы зависимостей.
+        </p>
+      </div>
+      <button
+        type="button"
+        (click)="activeTab.set('INVENTORY')"
+        class="mt-1 px-3.5 py-2 rounded-xl bg-surface-container-lowest hover:bg-surface-container border border-outline-variant/30 text-xs font-bold text-on-surface cursor-pointer"
+      >
+        Открыть полный реестр и подсчёт
+      </button>
+    </div>
+  }
+  }
+</aside>
