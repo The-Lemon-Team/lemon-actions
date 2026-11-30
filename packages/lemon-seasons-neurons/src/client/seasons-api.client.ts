@@ -4,10 +4,14 @@ import {
   NotesPageQuery,
   NoteTodoItem,
   NoteTodoStats,
+  NoteVersionSnapshot,
+  NoteLikeEventRecord,
+  NoteLikePatronSummary,
   PaginatedNotesWindow,
   SeasonsTopologySnapshot,
   ShareFeedInput,
   ShareNoteInput,
+  TopsLikeWindow,
   TopologyAuthorFacet,
   TopologyDateBucket,
   TopologyFacetItem,
@@ -410,6 +414,72 @@ export class SeasonsApiClient {
       `/api/v1/feeds/${encodeURIComponent(feedIdOrSlug)}/shares/${encodeURIComponent(granteeUserId)}`,
       { method: 'DELETE' },
     );
+  }
+
+  async addNoteLike(
+    noteId: string,
+    input: { actorId: string; weight?: number; noteText?: string },
+  ): Promise<{
+    like: NoteLikeEventRecord;
+    resonanceScore: number;
+    likesCount: number;
+    likes7d: number;
+    likes30d: number;
+    patrons: NoteLikePatronSummary[];
+  }> {
+    return this.request(`/api/v1/notes/${encodeURIComponent(noteId)}/likes`, {
+      method: 'POST',
+      body: JSON.stringify(input),
+    });
+  }
+
+  async getNoteLikes(
+    noteId: string,
+    window: TopsLikeWindow = 'all',
+  ): Promise<{
+    noteId: string;
+    window: TopsLikeWindow;
+    totalLikes: number;
+    eventsCount: number;
+    patrons: NoteLikePatronSummary[];
+    items: NoteLikeEventRecord[];
+  }> {
+    const qs = this.buildQuery({ window });
+    return this.request(`/api/v1/notes/${encodeURIComponent(noteId)}/likes${qs}`);
+  }
+
+  async removeNoteLike(
+    noteId: string,
+    likeId: string,
+  ): Promise<{
+    deleted: boolean;
+    likeId: string;
+    resonanceScore: number;
+    likesCount: number;
+    patrons: NoteLikePatronSummary[];
+  }> {
+    return this.request(
+      `/api/v1/notes/${encodeURIComponent(noteId)}/likes/${encodeURIComponent(likeId)}`,
+      { method: 'DELETE' },
+    );
+  }
+
+  async getNoteVersions(noteId: string): Promise<{
+    noteId: string;
+    currentVersion: number;
+    items: NoteVersionSnapshot[];
+  }> {
+    return this.request(`/api/v1/notes/${encodeURIComponent(noteId)}/versions`);
+  }
+
+  async getTopLikedNotesPage<T = any>(
+    query: Omit<NotesPageQuery, 'sortBy' | 'sortOrder'> = {},
+  ): Promise<PaginatedNotesWindow<T>> {
+    return this.getNotesPage<T>({
+      ...query,
+      sortBy: 'resonanceScore',
+      sortOrder: 'desc',
+    });
   }
 
   private prepareIngestPayload(input: IngestSeasonNoteInput): IngestSeasonNoteInput {

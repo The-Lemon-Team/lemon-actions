@@ -12,6 +12,7 @@ import { SeasonsCombinatorBridge } from '../src/bridge/seasons-combinator-bridge
 import { CodingMemoryAxon } from '../src/axons/coding-memory.axon';
 import { DailyTimelineAxon } from '../src/axons/daily-timeline.axon';
 import { SeasonsMediaAxon } from '../src/axons/seasons-media.axon';
+import { TopsAxon } from '../src/axons/tops.axon';
 
 async function runSeasonsBridgeTests() {
   console.log('=== Running Lemon-Seasons-Neurons Bridge Verification Tests ===\n');
@@ -461,6 +462,90 @@ async function runSeasonsBridgeTests() {
     throw new Error('Expected SeasonsMediaAxon to upload media, resolve signed URL, and attach to ingested note');
   }
   console.log('  ✓ SeasonsMediaAxon загрузил ассет в Media Hub, получил signed URL и связал его с заметкой в Seasons!');
+
+  // 9. TopsAxon: Living Record Upsert + Like Pulse + Attach to Board
+  console.log('\nTest 9: TopsAxon Living Record, Likes & Board Attachment');
+  const noteLikesStore: any[] = [];
+  const patchedNotes: Record<string, any> = {};
+  const topsMockSeasons = {
+    ...mockSeasonsApi,
+    getNote: async (noteId: string) => ({
+      id: noteId,
+      title: 'Existing Season Note',
+      metadata: { tops: { attachedBoards: [] } },
+    }),
+    updateNote: async (noteId: string, patch: any) => {
+      patchedNotes[noteId] = patch;
+      return { id: noteId, ...patch };
+    },
+    addNoteLike: async (noteId: string, input: any) => {
+      const like = {
+        id: `like-${noteLikesStore.length + 1}`,
+        noteId,
+        actorId: input.actorId,
+        weight: input.weight ?? 1,
+        noteText: input.noteText || null,
+        createdAt: new Date().toISOString(),
+      };
+      noteLikesStore.push(like);
+      return {
+        like,
+        resonanceScore: noteLikesStore.length,
+        likesCount: noteLikesStore.length,
+        likes7d: noteLikesStore.length,
+        likes30d: noteLikesStore.length,
+        patrons: [{ actorId: input.actorId, count: noteLikesStore.length }],
+      };
+    },
+  } as unknown as SeasonsApiClient;
+
+  const topsBridge = new SeasonsCombinatorBridge({
+    combinator: mockCombinator,
+    seasons: topsMockSeasons,
+    defaultStreamSlug: 'lemon-records',
+  });
+  const topsAxon = new TopsAxon({ bridge: topsBridge });
+  await topsAxon.ensureTopology([{ slug: 'overwatch', title: 'Overwatch Records', icon: '🎮' }]);
+
+  const topNote = await topsAxon.upsertTopRecordNote({
+    externalId: 'records:slot:overwatch:max-frags',
+    boardSlug: 'overwatch',
+    boardTitle: 'Overwatch Records',
+    entryKind: 'LIVING_RECORD',
+    slotKey: 'max-frags',
+    title: 'Overwatch — Max Frags',
+    content: '45 frags on Genji',
+    actorId: 'actor-genji',
+    actorName: 'Genji',
+    numericValue: 45,
+    unitLabel: 'frags',
+    likesTotal: 3,
+  });
+
+  if (
+    !topNote.noteId ||
+    topNote.note?.metadata?.tops?.trackRevisions !== true ||
+    topNote.note?.metadata?.tops?.numericValue !== 45
+  ) {
+    throw new Error('Expected TopsAxon.upsertTopRecordNote to embed tops metadata and trackRevisions=true');
+  }
+
+  const likeRes = await topsAxon.syncLikePulse(topNote.noteId, 'actor-hades', 'GG!');
+  if (likeRes.likesCount !== 1 || likeRes.like.actorId !== 'actor-hades') {
+    throw new Error('Expected TopsAxon.syncLikePulse to record like');
+  }
+
+  await topsAxon.attachNoteToTopBoard('existing-note-99', {
+    boardSlug: 'main-tops',
+    boardTitle: 'Main Tops',
+    posX: 420,
+    posY: 180,
+  });
+  const attached = patchedNotes['existing-note-99']?.metadata?.tops?.attachedBoards;
+  if (!Array.isArray(attached) || attached.length !== 1 || attached[0].posX !== 420) {
+    throw new Error('Expected TopsAxon.attachNoteToTopBoard to record 2D coordinates on note metadata');
+  }
+  console.log('  ✓ TopsAxon: Living Record (trackRevisions), Like Pulse и 2D-прикрепление заметки к борду работают корректно!');
 
   console.log('\n=== All Lemon-Seasons-Neurons Bridge Tests Passed! ===');
 }

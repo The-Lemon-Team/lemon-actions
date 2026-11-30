@@ -82,8 +82,89 @@ export interface NotesPageQuery {
   search?: string;
   startDateFrom?: string;
   startDateTo?: string;
-  sortBy?: 'startDate' | 'type' | 'folder' | 'title';
+  sortBy?: 'startDate' | 'type' | 'folder' | 'title' | 'resonanceScore' | 'updatedAt';
   sortOrder?: 'asc' | 'desc';
+}
+
+export type TopsLikeWindow = 'all' | '24h' | '7d' | '30d';
+
+export interface NoteLikePatronSummary {
+  actorId: string;
+  count: number;
+}
+
+export interface NoteLikeEventRecord {
+  id: string;
+  noteId: string;
+  actorId: string;
+  weight: number;
+  noteText?: string | null;
+  createdAt: string;
+}
+
+export interface NoteVersionSnapshot {
+  id: string;
+  noteId: string;
+  version: number;
+  content: string;
+  authorName?: string | null;
+  commitMessage?: string | null;
+  createdAt: string;
+  snapshot?: Record<string, any> | null;
+}
+
+export interface TopRecordAttachedBoard {
+  boardSlug: string;
+  boardTitle: string;
+  posX: number;
+  posY: number;
+  attachedAt: string;
+}
+
+export interface TopRecordNoteMetadata {
+  trackRevisions?: boolean;
+  commitMessage?: string;
+  entryKind?: 'LIVING_RECORD' | 'LIKED_POST' | 'STREAK' | 'ATTACHED_NOTE' | string;
+  boardSlug?: string;
+  boardTitle?: string;
+  slotKey?: string | null;
+  numericValue?: number | null;
+  unitLabel?: string | null;
+  actorId?: string;
+  likesTotal?: number;
+  likes7d?: number;
+  likes30d?: number;
+  topPatrons?: NoteLikePatronSummary[];
+  boardRank?: number;
+  attachedBoards?: TopRecordAttachedBoard[];
+}
+
+export interface TopRecordNoteInput {
+  externalId: string;
+  boardSlug: string;
+  boardTitle: string;
+  entryKind: 'LIVING_RECORD' | 'LIKED_POST' | 'STREAK' | 'ATTACHED_NOTE';
+  slotKey?: string | null;
+  title: string;
+  content: string;
+  actorId: string;
+  actorName?: string;
+  numericValue?: number | null;
+  unitLabel?: string | null;
+  likesTotal?: number;
+  likes7d?: number;
+  likes30d?: number;
+  topPatrons?: NoteLikePatronSummary[];
+  boardRank?: number;
+  screenshotUrl?: string | null;
+  images?: NoteMediaAttachmentInput[];
+  tags?: string[];
+  privacy?: NotePrivacy;
+  streamSlug?: string;
+  feedSlug?: string;
+  commitMessage?: string;
+  trackRevisions?: boolean;
+  metadata?: Record<string, any>;
 }
 
 export interface PaginatedNotesWindow<T = any> {

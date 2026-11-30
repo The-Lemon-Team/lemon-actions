@@ -8,3 +8,4 @@ export * from './bridge/seasons-combinator-bridge';
 export * from './axons/coding-memory.axon';
 export * from './axons/daily-timeline.axon';
 export * from './axons/seasons-media.axon';
+export * from './axons/tops.axon';
