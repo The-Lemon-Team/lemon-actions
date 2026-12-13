@@ -1,0 +1,159 @@
+{
+  "$schema": "https://raw.githubusercontent.com/The-Lemon-Team/lemon-projectarium/master/schemas/projectarium.schema.json",
+  "projectId": "stand-actions",
+  "projectName": "Lemon Actions",
+  "projectSlug": "actions",
+  "neuronWorkspace": "workspace.actions",
+  "projectToken": "proj_actions_master_8830ab",
+  "ports": {
+    "coreWeb": 4201,
+    "coreApi": 3000,
+    "coreDb": 5432,
+    "projectariumApi": 3200,
+    "projectariumWeb": 4205,
+    "projectariumWebAlt": 8088,
+    "projectariumDb": 5436,
+    "watchersShard": 4326,
+    "seasonsShard": 4327,
+    "spaceShard": 4328,
+    "nats": 4222,
+    "natsMonitor": 8222,
+    "natsTubeWeb": 4275
+  },
+  "environment": "production",
+  "networkMode": "lan",
+  "cluster": {
+    "projectariumUrl": "http://192.168.1.100:3200",
+    "projectariumCockpit": "http://192.168.1.100:4205",
+    "registerEndpoint": "http://192.168.1.100:3200/api/projectarium/register",
+    "poolEndpoint": "http://192.168.1.100:3200/api/projectarium/pool",
+    "portShieldStatus": "PROTECTED",
+    "collisionFreeVerified": true
+  },
+  "environments": {
+    "local": {
+      "host": "localhost",
+      "web": "http://localhost:4201",
+      "api": "http://localhost:3000/api",
+      "projectariumApi": "http://localhost:3200/api/projectarium",
+      "projectariumWeb": "http://localhost:4205",
+      "db": "postgresql://localhost:5432/lemon_db"
+    },
+    "lan": {
+      "host": "192.168.1.100",
+      "web": "http://192.168.1.100:4201",
+      "api": "http://192.168.1.100:3000/api",
+      "projectariumApi": "http://192.168.1.100:3200/api/projectarium",
+      "projectariumWeb": "http://192.168.1.100:4205",
+      "db": "postgresql://192.168.1.100:5432/lemon_db"
+    },
+    "tailscale": {
+      "host": "100.72.50.18",
+      "web": "http://100.72.50.18:4201",
+      "api": "http://100.72.50.18:3000/api",
+      "projectariumApi": "http://100.72.50.18:3200/api/projectarium",
+      "projectariumWeb": "http://100.72.50.18:4205",
+      "db": "postgresql://100.72.50.18:5432/lemon_db"
+    }
+  },
+  "apps": [
+    {
+      "id": "app-actions-mwntkb15",
+      "appName": "Lemon Core API",
+      "port": 3000,
+      "healthUrl": "http://192.168.1.100:3000/api/health",
+      "devUrl": "http://localhost:3000/api",
+      "framework": "NestJS + Core Combinator",
+      "role": "api",
+      "status": "ONLINE",
+      "description": "Core Combinator flows, flow_states, outbox & mediator API"
+    },
+    {
+      "id": "app-actions-mwntkao3",
+      "appName": "Lemon Core Web",
+      "port": 4201,
+      "healthUrl": "http://192.168.1.100:4201/",
+      "devUrl": "http://localhost:4201",
+      "framework": "Angular 18 Standalone + Tailwind CSS",
+      "role": "web",
+      "status": "ONLINE",
+      "description": "Lemon Actions Core Web UI"
+    },
+    {
+      "id": "app-actions-mwntk9xw",
+      "appName": "Projectarium API",
+      "port": 3200,
+      "healthUrl": "http://192.168.1.100:3200/api/health",
+      "devUrl": "http://localhost:3200/api/projectarium",
+      "framework": "NestJS + @lemon/projectarium",
+      "role": "api",
+      "status": "ONLINE",
+      "description": "Stand orchestrator, Port Shield registry & health probe API"
+    },
+    {
+      "id": "app-actions-mwntk911",
+      "appName": "Projectarium Cockpit",
+      "port": 4205,
+      "healthUrl": "http://192.168.1.100:4205/",
+      "devUrl": "http://localhost:4205",
+      "framework": "Angular 18 Standalone",
+      "role": "web",
+      "status": "EVICTED",
+      "description": "Projectarium Cockpit UI (also exposed on :8088)"
+    },
+    {
+      "id": "app-actions-mwntk8n6",
+      "appName": "Lemon Core DB",
+      "port": 5432,
+      "healthUrl": "postgresql://192.168.1.100:5432/lemon_db",
+      "framework": "PostgreSQL 15",
+      "role": "db",
+      "status": "ONLINE",
+      "description": "Core Combinator PostgreSQL database"
+    },
+    {
+      "id": "app-actions-mwntkabr",
+      "appName": "Projectarium DB",
+      "port": 5436,
+      "healthUrl": "postgresql://192.168.1.100:5436/projectarium",
+      "framework": "PostgreSQL 16",
+      "role": "db",
+      "status": "ONLINE",
+      "description": "Projectarium stands, leases, todos & chronicles database"
+    },
+    {
+      "id": "app-actions-nats-tube",
+      "appName": "Lemon NATS Spiral Tube",
+      "port": 4275,
+      "healthUrl": "http://localhost:4275/",
+      "devUrl": "http://localhost:4275",
+      "framework": "Angular 18 Standalone + Tauri v2",
+      "role": "desktop",
+      "status": "ONLINE",
+      "description": "24h Starship NATS JetStream event ribbon & Spiral Tube visualizer (Linux & Windows)"
+    }
+  ],
+  "start": {
+    "api": "npm run start:api",
+    "web": "npm run start:web",
+    "projectariumWeb": "npm run start:projectarium",
+    "projectariumMcp": "npm run start:projectarium-mcp",
+    "natsTube": "npm run start:nats-tube",
+    "natsTubeDesktop": "npm run dev:nats-tube",
+    "dockerCore": "docker compose -f docker-compose.core.yml up -d",
+    "dockerProjectarium": "docker compose -f docker-compose.projectarium.yml up -d"
+  },
+  "context": {
+    "domain": "Reactive Automation & Port Shield Orchestration",
+    "stack": [
+      "Angular 18",
+      "NestJS",
+      "PostgreSQL",
+      "NATS JetStream",
+      "Tailwind CSS",
+      "Docker"
+    ],
+    "description": "Core infrastructure hub: Core Combinator, Projectarium Port Shield, and dedicated project shards."
+  },
+  "registeredAt": "2026-12-11T00:00:00.000Z"
+}

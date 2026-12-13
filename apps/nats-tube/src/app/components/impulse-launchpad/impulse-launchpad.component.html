@@ -1,0 +1,97 @@
+<footer class="launchpad-dock" aria-label="Пульт запуска событий и планов">
+  <div class="launchpad-dock__modes" role="group" aria-label="Тип запуска">
+    <button
+      type="button"
+      class="launchpad-pill"
+      [class.is-active]="mode() === 'now'"
+      title="Отправить событие прямо из центра корабля СЕЙЧАС"
+      (click)="mode.set('now')"
+    >
+      🚀 СЕЙЧАС
+    </button>
+    <button
+      type="button"
+      class="launchpad-pill"
+      [class.is-active]="mode() === 'schedule'"
+      title="Поместить заметку-план в будущее (+4ч), чтобы она летела навстречу кораблю"
+      (click)="mode.set('schedule')"
+    >
+      ☄️ План (+4ч)
+    </button>
+  </div>
+
+  @if (mode() === 'now') {
+    <div class="launchpad-dock__domains" aria-label="Домен чипса">
+      @for (d of domains; track d.kind) {
+        <button
+          type="button"
+          class="launchpad-dom-btn"
+          [class.is-active]="domainKind() === d.kind"
+          [style.--dom-color]="d.accentHex"
+          [title]="d.label"
+          (click)="domainKind.set(d.kind)"
+        >
+          {{ d.icon }}
+        </button>
+      }
+    </div>
+  } @else {
+    <div class="launchpad-dock__offsets" aria-label="Через сколько прилетит к центру">
+      @for (m of scheduleOffsets; track m) {
+        <button
+          type="button"
+          class="launchpad-offset-btn"
+          [class.is-active]="offsetMinutes() === m"
+          (click)="offsetMinutes.set(m)"
+        >
+          +{{ m >= 60 ? (m / 60) + 'ч' : m + 'м' }}
+        </button>
+      }
+    </div>
+  }
+
+  <form class="launchpad-dock__form" (ngSubmit)="submit()">
+    <input
+      type="text"
+      class="launchpad-input"
+      name="impulseTitle"
+      [ngModel]="title()"
+      (ngModelChange)="title.set($event)"
+      [placeholder]="
+        mode() === 'now'
+          ? 'Запустить сообщение с корабля в 24ч ленту…'
+          : 'Запланировать встречную заметку (scheduler note)…'
+      "
+      autocomplete="off"
+    />
+
+    @if (mode() === 'now' && connected()) {
+      <button
+        type="button"
+        class="launchpad-mode-toggle"
+        [class.is-live]="publishToNats()"
+        [title]="publishToNats() ? 'Публиковать реально в NATS /api/bus/publish' : 'Локальный визуальный запуск (не пишет в NATS)'"
+        (click)="publishToNats.set(!publishToNats())"
+      >
+        {{ publishToNats() ? '📡 NATS' : '🧪 Локал' }}
+      </button>
+    }
+
+    <button
+      type="submit"
+      class="launchpad-send-btn"
+      [disabled]="!title().trim()"
+    >
+      {{ mode() === 'now' ? 'Запуск ✦' : 'В орбиту ☄️' }}
+    </button>
+
+    <button
+      type="button"
+      class="launchpad-wave-btn"
+      title="Симулировать яркий чипс-импульс через СЕЙЧАС"
+      (click)="spawnWave.emit()"
+    >
+      ⚡ Волна
+    </button>
+  </form>
+</footer>

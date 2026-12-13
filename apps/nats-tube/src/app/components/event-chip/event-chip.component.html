@@ -1,0 +1,67 @@
+@let c = chip();
+@let ev = c.event;
+@let mode = density();
+
+<button
+  type="button"
+  class="tube-chip"
+  [attr.data-domain]="ev.domainKind"
+  [attr.data-density]="mode"
+  [attr.data-orientation]="orientation()"
+  [class.tube-chip--scheduled]="ev.scheduled"
+  [class.tube-chip--active-moment]="c.isActiveMoment"
+  [class.tube-chip--just-launched]="c.isJustLaunched"
+  [class.tube-chip--selected]="selected()"
+  [style.--chip-accent]="c.accentHex"
+  [style.--chip-secondary]="c.secondaryHex"
+  [style.--chip-tilt]="c.tiltDeg + 'deg'"
+  [style.--chip-scale]="c.scale"
+  [title]="ev.title + ' · ' + ev.projectSlug + ' · ' + c.absoluteTime + ' (' + c.timeLabel + ')'"
+  (click)="pick.emit(c)"
+>
+  <!-- Subtle comet line for approaching future scheduler notes -->
+  @if (ev.scheduled) {
+    <span class="tube-chip__comet-tail" aria-hidden="true"></span>
+  }
+
+  <!-- Clean leading color dot / icon / media thumbnail -->
+  <span class="tube-chip__emblem" aria-hidden="true">
+    @if (ev.domainKind === 'media' && ev.thumbnailUrl && !thumbFailed()) {
+      <img
+        [src]="ev.thumbnailUrl"
+        alt=""
+        class="h-full w-full rounded-[4px] object-cover"
+        (error)="onThumbError()"
+      />
+    } @else {
+      <span>{{ c.icon }}</span>
+    }
+  </span>
+
+  <!-- Simple default 1-line badge: Title + compact time + inline cluster count -->
+  @if (mode === 'simple') {
+    <span class="tube-chip__title">{{ ev.title }}</span>
+    <span class="tube-chip__time">{{ shortTimeLabel() }}</span>
+    @if (c.clusterCount > 1) {
+      <span class="tube-chip__count">×{{ c.clusterCount }}</span>
+    }
+  } @else if (mode === 'detailed') {
+    <!-- Optional 2-line detailed badge -->
+    <span class="tube-chip__content">
+      <span class="tube-chip__title">{{ ev.title }}</span>
+      <span class="tube-chip__bottomrow">
+        <span class="tube-chip__project">{{ ev.projectSlug }}</span>
+        @if (ev.statusBadge) {
+          <span>· {{ ev.statusBadge }}</span>
+        }
+        <span class="tube-chip__time">{{ shortTimeLabel() }}</span>
+      </span>
+    </span>
+    @if (c.clusterCount > 1) {
+      <span class="tube-chip__count">×{{ c.clusterCount }}</span>
+    }
+  } @else if (c.clusterCount > 1) {
+    <!-- Orb mode: tiny dot with count only if stacked -->
+    <span class="tube-chip__count">×{{ c.clusterCount }}</span>
+  }
+</button>

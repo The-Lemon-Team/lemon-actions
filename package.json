@@ -32,6 +32,10 @@
     "start:agent": "npm run --prefix apps/web start:agent",
     "dev:desktop": "npm run --prefix apps/desktop tauri:dev",
     "build:desktop": "npm run --prefix apps/desktop tauri:build",
+    "start:nats-tube": "npm run --prefix apps/nats-tube start",
+    "build:nats-tube": "npm run --prefix apps/nats-tube build",
+    "dev:nats-tube": "npm run --prefix apps/nats-tube tauri:dev",
+    "build:nats-tube:desktop": "npm run --prefix apps/nats-tube tauri:build",
     "migrate:data": "ts-node -r tsconfig-paths/register apps/api/src/migrations/agent-data-migration.ts"
   },
   "devDependencies": {

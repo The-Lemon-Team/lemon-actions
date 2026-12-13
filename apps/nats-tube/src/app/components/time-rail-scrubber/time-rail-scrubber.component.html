@@ -1,0 +1,46 @@
+<aside
+  class="time-rail"
+  [class.time-rail--horizontal]="orientation() === 'horizontal'"
+  aria-label="Шкала активности за 24 часа"
+>
+  <div class="time-rail__header">
+    <span class="time-rail__badge">24ч</span>
+    @if (isOffCenter()) {
+      <button
+        type="button"
+        class="time-rail__center-btn"
+        title="Вернуться в центр к кораблю СЕЙЧАС"
+        (click)="returnCenter.emit()"
+      >
+        🎯 Центр
+      </button>
+    } @else {
+      <span class="time-rail__live-hint">{{ offsetLabel() }}</span>
+    }
+  </div>
+
+  <div class="time-rail__bars" role="list">
+    @for (bin of bins(); track bin.index) {
+      <button
+        type="button"
+        class="time-rail__bin"
+        [class.time-rail__bin--now]="bin.isNowBin"
+        [class.time-rail__bin--future]="bin.isFuture"
+        [title]="bin.clockLabel + ' (' + bin.label + ') · событий: ' + bin.count"
+        (click)="jumpHours.emit(bin.deltaHours)"
+      >
+        <span class="time-rail__bin-label">{{ bin.label }}</span>
+        <span class="time-rail__bin-track">
+          <span
+            class="time-rail__bin-fill"
+            [style.--bin-color]="bin.dominantHex"
+            [style.--bin-fill]="(bin.intensity * 100) + '%'"
+          ></span>
+        </span>
+        @if (bin.count > 0) {
+          <span class="time-rail__bin-count">{{ bin.count }}</span>
+        }
+      </button>
+    }
+  </div>
+</aside>

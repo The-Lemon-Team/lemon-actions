@@ -1,0 +1,236 @@
+<section
+  class="starship-stage"
+  [class.starship-stage--horizontal]="orientation() === 'horizontal'"
+  [class.starship-stage--paused]="paused()"
+  [class.starship-stage--scrubbing]="isScrubbing()"
+  aria-label="Космическая 24-часовая труба полёта событий NATS"
+  (wheel)="onStageWheel($event)"
+>
+  <!-- Deep Space Warp Starfield & Glass Cylinder Shell -->
+  <div class="starship-stage__backdrop pointer-events-none" aria-hidden="true">
+    <div class="glass-rim glass-rim--a"></div>
+    <div class="glass-rim glass-rim--b"></div>
+
+    <!-- Ambient Planet & Nebula Glow -->
+    <svg class="stage-planet" viewBox="0 0 220 140" fill="none">
+      <ellipse cx="110" cy="74" rx="92" ry="22" stroke="rgba(196,181,253,0.34)" stroke-width="6" transform="rotate(-14 110 74)" />
+      <circle cx="110" cy="68" r="40" fill="url(#tubePlanetGrad)" />
+      <path d="M24 84 C68 104 152 98 196 64" stroke="rgba(250,204,21,0.42)" stroke-width="5" stroke-linecap="round" />
+      <defs>
+        <linearGradient id="tubePlanetGrad" x1="72" y1="28" x2="148" y2="108" gradientUnits="userSpaceOnUse">
+          <stop stop-color="#c4b5fd" stop-opacity="0.52" />
+          <stop offset="1" stop-color="#4c1d95" stop-opacity="0.38" />
+        </linearGradient>
+      </defs>
+    </svg>
+
+    <!-- Double-Helix Spiral Tube Guide -->
+    @if (orientation() === 'vertical') {
+      <svg class="helix-guide helix-guide--vertical" viewBox="0 0 360 900" preserveAspectRatio="none" fill="none">
+        <path
+          d="M180 0 C295 75, 295 175, 180 250 C65 325, 65 425, 180 500 C295 575, 295 675, 180 750 C95 805, 95 855, 180 900"
+          stroke="url(#helixGradA)"
+          stroke-width="2.2"
+          stroke-dasharray="7 10"
+        />
+        <path
+          d="M180 0 C65 75, 65 175, 180 250 C295 325, 295 425, 180 500 C65 575, 65 675, 180 750 C265 805, 265 855, 180 900"
+          stroke="url(#helixGradB)"
+          stroke-width="1.6"
+          stroke-dasharray="4 12"
+        />
+        <defs>
+          <linearGradient id="helixGradA" x1="180" y1="0" x2="180" y2="900" gradientUnits="userSpaceOnUse">
+            <stop stop-color="#fb923c" stop-opacity="0.45" />
+            <stop offset="0.25" stop-color="#facc15" stop-opacity="0.6" />
+            <stop offset="0.65" stop-color="#38bdf8" stop-opacity="0.32" />
+            <stop offset="1" stop-color="#a78bfa" stop-opacity="0.12" />
+          </linearGradient>
+          <linearGradient id="helixGradB" x1="180" y1="0" x2="180" y2="900" gradientUnits="userSpaceOnUse">
+            <stop stop-color="#fde047" stop-opacity="0.3" />
+            <stop offset="0.5" stop-color="#c084fc" stop-opacity="0.26" />
+            <stop offset="1" stop-color="#38bdf8" stop-opacity="0.08" />
+          </linearGradient>
+        </defs>
+      </svg>
+    } @else {
+      <svg class="helix-guide helix-guide--horizontal" viewBox="0 0 1200 320" preserveAspectRatio="none" fill="none">
+        <path
+          d="M0 160 C100 55, 200 55, 300 160 C400 265, 500 265, 600 160 C700 55, 800 55, 900 160 C1000 265, 1100 265, 1200 160"
+          stroke="url(#helixHGradA)"
+          stroke-width="2.2"
+          stroke-dasharray="7 10"
+        />
+        <path
+          d="M0 160 C100 265, 200 265, 300 160 C400 55, 500 55, 600 160 C700 265, 800 265, 900 160 C1000 55, 1100 55, 1200 160"
+          stroke="url(#helixHGradB)"
+          stroke-width="1.6"
+          stroke-dasharray="4 12"
+        />
+        <defs>
+          <linearGradient id="helixHGradA" x1="0" y1="160" x2="1200" y2="160" gradientUnits="userSpaceOnUse">
+            <stop stop-color="#a78bfa" stop-opacity="0.12" />
+            <stop offset="0.4" stop-color="#38bdf8" stop-opacity="0.35" />
+            <stop offset="0.76" stop-color="#facc15" stop-opacity="0.65" />
+            <stop offset="1" stop-color="#fb923c" stop-opacity="0.45" />
+          </linearGradient>
+          <linearGradient id="helixHGradB" x1="0" y1="160" x2="1200" y2="160" gradientUnits="userSpaceOnUse">
+            <stop stop-color="#38bdf8" stop-opacity="0.08" />
+            <stop offset="0.55" stop-color="#c084fc" stop-opacity="0.28" />
+            <stop offset="1" stop-color="#fde047" stop-opacity="0.34" />
+          </linearGradient>
+        </defs>
+      </svg>
+    }
+
+    <!-- Warp Star Streaks flying past the ship -->
+    @for (st of warpStars; track st.id) {
+      <span
+        class="warp-streak"
+        [class.warp-streak--lg]="st.lg"
+        [style.left.%]="orientation() === 'vertical' ? st.b : st.a"
+        [style.top.%]="orientation() === 'vertical' ? st.a : st.b"
+        [style.animationDuration]="st.dur + 's'"
+        [style.animationDelay]="st.delay + 's'"
+      ></span>
+    }
+  </div>
+
+  <!-- Approaching Future Zone (+4h Scheduler Horizon) -->
+  @if (orientation() === 'vertical') {
+    <div class="future-horizon future-horizon--vertical pointer-events-none" [style.height.%]="nowAxisPct()">
+      <span class="future-horizon__tag">
+        ☄️ +4ч · встречный горизонт плана
+      </span>
+    </div>
+  } @else {
+    <div class="future-horizon future-horizon--horizontal pointer-events-none" [style.left.%]="nowAxisPct()">
+      <span class="future-horizon__tag">
+        ☄️ +4ч · план навстречу
+      </span>
+    </div>
+  }
+
+  <!-- Time Ruler Marks along the tube edge -->
+  <div
+    class="tube-ruler pointer-events-none"
+    [class.tube-ruler--horizontal]="orientation() === 'horizontal'"
+    aria-hidden="true"
+  >
+    @for (tick of rulerTicks(); track tick.id) {
+      <div
+        class="tube-ruler__tick"
+        [class.tube-ruler__tick--now]="tick.isNow"
+        [class.tube-ruler__tick--major]="tick.isMajor"
+        [style.top.%]="orientation() === 'vertical' ? tick.axisPct : null"
+        [style.left.%]="orientation() === 'horizontal' ? tick.axisPct : null"
+      >
+        <span class="tube-ruler__rel">{{ tick.label }}</span>
+        <span class="tube-ruler__clk">{{ tick.clockHint }}</span>
+      </div>
+    }
+  </div>
+
+  <!-- Starship & Glowing NOW Portal Ring -->
+  <div
+    class="starship-portal"
+    [class.starship-portal--horizontal]="orientation() === 'horizontal'"
+    [style.top.%]="orientation() === 'vertical' ? nowAxisPct() : null"
+    [style.left.%]="orientation() === 'horizontal' ? nowAxisPct() : null"
+  >
+    <div class="starship-portal__beam" aria-hidden="true"></div>
+
+    <!-- The Starship Vessel flying through the 24h corridor -->
+    <div
+      class="starship-vessel"
+      [class.starship-vessel--boost]="eventsPerMin() > 8"
+      [title]="'Корабль СЕЙЧАС · ' + focusClock()"
+      (click)="returnCenter.emit()"
+    >
+      <div class="starship-vessel__radar" aria-hidden="true"></div>
+      <svg class="starship-vessel__svg" viewBox="0 0 88 88" fill="none" aria-hidden="true">
+        <!-- Thruster Plume -->
+        <path class="starship-thruster" d="M35 60 L44 86 L53 60 Z" fill="url(#thrusterGrad)" />
+        <path class="starship-thruster-core" d="M40 60 L44 77 L48 60 Z" fill="#fef08a" />
+        <!-- Swept Wings -->
+        <path d="M44 26 L72 56 L58 58 L44 48 L30 58 L16 56 Z" fill="url(#wingGrad)" stroke="rgba(255,255,255,0.45)" stroke-width="1.4" />
+        <!-- Main Hull -->
+        <path d="M44 6 C52 18, 56 38, 55 58 L44 53 L33 58 C32 38, 36 18, 44 6 Z" fill="url(#hullGrad)" stroke="rgba(255,255,255,0.7)" stroke-width="1.6" />
+        <!-- Glowing Cyan Cockpit -->
+        <ellipse cx="44" cy="30" rx="5.5" ry="9" fill="url(#canopyGrad)" stroke="#e0f2fe" stroke-width="1.2" />
+        <!-- Nose Beacon -->
+        <circle cx="44" cy="11" r="2.2" fill="#fffbeb" />
+        <defs>
+          <linearGradient id="hullGrad" x1="44" y1="6" x2="44" y2="58" gradientUnits="userSpaceOnUse">
+            <stop stop-color="#fef9c3" />
+            <stop offset="0.48" stop-color="#facc15" />
+            <stop offset="1" stop-color="#f97316" />
+          </linearGradient>
+          <linearGradient id="wingGrad" x1="44" y1="26" x2="44" y2="58" gradientUnits="userSpaceOnUse">
+            <stop stop-color="#a78bfa" />
+            <stop offset="1" stop-color="#4f46e5" />
+          </linearGradient>
+          <linearGradient id="canopyGrad" x1="44" y1="21" x2="44" y2="39" gradientUnits="userSpaceOnUse">
+            <stop stop-color="#bae6fd" />
+            <stop offset="1" stop-color="#0284c7" />
+          </linearGradient>
+          <linearGradient id="thrusterGrad" x1="44" y1="60" x2="44" y2="86" gradientUnits="userSpaceOnUse">
+            <stop stop-color="#38bdf8" stop-opacity="0.95" />
+            <stop offset="0.55" stop-color="#818cf8" stop-opacity="0.65" />
+            <stop offset="1" stop-color="#a855f7" stop-opacity="0" />
+          </linearGradient>
+        </defs>
+      </svg>
+    </div>
+
+    <div class="starship-portal__badge">
+      <span>✦ {{ isOffCenter() ? 'ОРБИТА' : 'СЕЙЧАС' }}</span>
+      <span class="font-mono">{{ focusClock() }}</span>
+    </div>
+
+    @if (isOffCenter()) {
+      <button
+        type="button"
+        class="starship-return-btn"
+        title="Мгновенно вернуться к кораблю в настоящий момент"
+        (click)="returnCenter.emit()"
+      >
+        🎯 В центр (СЕЙЧАС)
+      </button>
+    }
+  </div>
+
+  <!-- Flying Colorful Event Chips across the 24h Corridor -->
+  <div class="starship-stage__chips">
+    @for (chip of chips(); track chip.event.id) {
+      <div
+        class="chip-anchor"
+        [style.top.%]="chipTopPct(chip)"
+        [style.left.%]="chipLeftPct(chip)"
+        [style.zIndex]="selectedChipId() === chip.event.id ? 45 : chip.layer + 12"
+        [style.opacity]="chip.opacity"
+      >
+        <app-event-chip
+          [chip]="chip"
+          [density]="density()"
+          [orientation]="orientation()"
+          [selected]="selectedChipId() === chip.event.id"
+          (pick)="selectChip.emit($event)"
+        />
+      </div>
+    } @empty {
+      <div class="stage-empty">
+        <div class="mb-2 text-4xl">🛸</div>
+        <h2 class="font-display text-sm font-extrabold">В 24-часовом коридоре пока тихо</h2>
+        <p class="mt-1 max-w-xs text-xs opacity-75">
+          Сбросьте фильтр домена или запустите импульс / встречный план с пульта внизу, чтобы увидеть полёт чипсов сквозь корабль.
+        </p>
+      </div>
+    }
+  </div>
+
+  <!-- Subtle UX Hint on bottom corner -->
+  <div class="stage-hint pointer-events-none" aria-hidden="true">
+    Колёсико мыши: путешествие по 24ч · Клик по чипсу: инспектор
+  </div>
+</section>

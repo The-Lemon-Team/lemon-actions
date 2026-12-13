@@ -1,0 +1,93 @@
+<div class="tube-app-shell">
+  <!-- Top Starship Cockpit HUD -->
+  <app-tube-hud-topbar
+    [connected]="flight.connected()"
+    [loading]="flight.loading()"
+    [paused]="flight.paused()"
+    [showNoisy]="flight.showNoisy()"
+    [eventsPerMin]="flight.eventsPerMin()"
+    [noisySuppressed]="flight.noisySuppressedCount()"
+    [totalInWindow]="flight.projectedChips().length"
+    [totalPublished]="flight.status()?.totalPublished ?? 0"
+    [orientation]="flight.orientation()"
+    [scaleMode]="flight.scaleMode()"
+    [density]="flight.density()"
+    [activeTheme]="theme.active()"
+    [activeDomain]="flight.activeDomain()"
+    [activeProject]="flight.activeProject()"
+    [searchQuery]="flight.searchQuery()"
+    [domainCounts]="flight.domainCounts()"
+    [projects]="flight.availableProjects()"
+    [envOptions]="env.options"
+    [activeEnvKey]="env.activeKey()"
+    [isDesktop]="tauri.isDesktop"
+    [alwaysOnTop]="tauri.alwaysOnTop()"
+    [windowPreset]="tauri.windowPreset()"
+    (orientationChange)="flight.orientation.set($event)"
+    (scaleModeChange)="flight.scaleMode.set($event)"
+    (densityChange)="flight.density.set($event)"
+    (themeCycle)="theme.cycle()"
+    (domainChange)="flight.activeDomain.set($event)"
+    (projectChange)="flight.activeProject.set($event)"
+    (searchChange)="flight.searchQuery.set($event)"
+    (envChange)="onEnvChange($event)"
+    (togglePause)="flight.paused.set(!flight.paused())"
+    (toggleNoisy)="flight.showNoisy.set(!flight.showNoisy())"
+    (reconnect)="flight.connect()"
+    (toggleAlwaysOnTop)="tauri.toggleAlwaysOnTop()"
+    (presetChange)="onWindowPreset($event)"
+  />
+
+  <!-- Main Workspace: 24h Starship Spiral Tube + 24h Activity Heatmap Scrubber -->
+  <main
+    class="tube-workspace"
+    [class.tube-workspace--horizontal]="flight.orientation() === 'horizontal'"
+  >
+    <div class="tube-workspace__stage">
+      <app-starship-tube-stage
+        [chips]="flight.projectedChips()"
+        [rulerTicks]="flight.rulerTicks()"
+        [orientation]="flight.orientation()"
+        [density]="flight.density()"
+        [paused]="flight.paused()"
+        [isScrubbing]="flight.isScrubbing()"
+        [isOffCenter]="flight.isOffCenter()"
+        [focusMs]="flight.focusMs()"
+        [selectedChipId]="flight.selectedChipId()"
+        [eventsPerMin]="flight.eventsPerMin()"
+        (selectChip)="flight.selectChip($event)"
+        (returnCenter)="flight.returnToCenter()"
+        (scrubDeltaMs)="flight.shiftTimeOffsetMs($event)"
+      />
+
+      @if (flight.selectedEvent(); as selected) {
+        <div class="tube-workspace__inspector">
+          <app-chip-inspector-drawer
+            [event]="selected"
+            [clusterEvents]="flight.inspectedCluster()"
+            [nowMs]="flight.realNowMs()"
+            (close)="flight.selectChip(null)"
+            (selectClusterItem)="flight.inspectEventDirect($event)"
+            (filterByProject)="onFilterByProject($event)"
+          />
+        </div>
+      }
+    </div>
+
+    <app-time-rail-scrubber
+      [bins]="flight.activityBins()"
+      [orientation]="flight.orientation()"
+      [isOffCenter]="flight.isOffCenter()"
+      [offsetLabel]="offsetLabel()"
+      (jumpHours)="flight.jumpToRelativeHours($event)"
+      (returnCenter)="flight.returnToCenter()"
+    />
+  </main>
+
+  <!-- Bottom Starship Launchpad: Launch Live Impulse or Approaching Scheduler Note -->
+  <app-impulse-launchpad
+    [connected]="flight.connected()"
+    (launch)="flight.launchImpulse($event)"
+    (spawnWave)="flight.spawnDemoWave()"
+  />
+</div>

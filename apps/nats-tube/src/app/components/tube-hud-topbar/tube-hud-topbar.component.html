@@ -1,0 +1,231 @@
+<header class="hud-topbar" aria-label="Панель управления кораблём NATS-трубы">
+  <!-- Row 1: Ship identity, engine telemetry & view controls -->
+  <div class="hud-topbar__row">
+    <div class="hud-brand">
+      <div class="hud-brand__logo" aria-hidden="true">🚀</div>
+      <div class="min-w-0">
+        <div class="flex items-center gap-2">
+          <h1 class="hud-brand__title">Lemon NATS Tube</h1>
+          <span
+            class="hud-live-pill"
+            [class.hud-live-pill--on]="connected()"
+            [title]="connected() ? 'Подключено к NATS JetStream SSE' : 'Офлайн / локальный режим'"
+          >
+            <span class="hud-live-pill__dot"></span>
+            {{ connected() ? 'LIVE · NATS' : 'OFFLINE' }}
+          </span>
+        </div>
+        <p class="hud-brand__sub">
+          Коридор 24ч (+4ч план / −20ч след) ·
+          <strong>{{ totalInWindow() }}</strong> в окне
+          @if (eventsPerMin() > 0) {
+            · <span class="font-mono text-amber-300">{{ eventsPerMin() }}/мин</span>
+          }
+          @if (noisySuppressed() > 0 && !showNoisy()) {
+            · <span class="opacity-70">пульс: {{ noisySuppressed() }}</span>
+          }
+        </p>
+      </div>
+    </div>
+
+    <div class="hud-controls">
+      <!-- Vertical Spiral Tube vs Horizontal 24h Ribbon -->
+      <div class="hud-segment" role="group" aria-label="Ориентация полёта">
+        <button
+          type="button"
+          class="hud-seg-btn"
+          [class.is-active]="orientation() === 'vertical'"
+          title="Вертикальная Спиральная труба (корабль летит вверх сквозь время)"
+          (click)="orientationChange.emit('vertical')"
+        >
+          🚀 Труба
+        </button>
+        <button
+          type="button"
+          class="hud-seg-btn"
+          [class.is-active]="orientation() === 'horizontal'"
+          title="Горизонтальная 24ч лента-корабль"
+          (click)="orientationChange.emit('horizontal')"
+        >
+          🛸 Лента
+        </button>
+      </div>
+
+      <!-- Warp lens vs linear 24h -->
+      <button
+        type="button"
+        class="hud-btn"
+        [class.is-active]="scaleMode() === 'warp'"
+        [title]="scaleMode() === 'warp' ? 'Линза СЕЙЧАС: крупнее рядом с кораблём, весь 24ч хвост виден' : 'Линейная шкала: каждый час равен по размеру'"
+        (click)="scaleModeChange.emit(scaleMode() === 'warp' ? 'linear' : 'warp')"
+      >
+        {{ scaleMode() === 'warp' ? '🔮 Линза' : '📏 Линия 24ч' }}
+      </button>
+
+      <!-- Chip density -->
+      <button
+        type="button"
+        class="hud-btn"
+        title="Переключить плотность чипсов (Красочные / Компакт / Орбиты)"
+        (click)="cycleDensity()"
+      >
+        {{ densityLabel() }}
+      </button>
+
+      <!-- Theme -->
+      <button
+        type="button"
+        class="hud-btn"
+        title="Сменить космическую атмосферу"
+        (click)="themeCycle.emit()"
+      >
+        {{ activeThemeIcon() }} {{ activeThemeLabel() }}
+      </button>
+
+      <!-- Noise filter -->
+      <button
+        type="button"
+        class="hud-btn"
+        [class.is-active]="showNoisy()"
+        title="Показать / скрыть системные heartbeat и shard.metrics"
+        (click)="toggleNoisy.emit()"
+      >
+        📊 Шум
+      </button>
+
+      <!-- Pause -->
+      <button
+        type="button"
+        class="hud-btn"
+        [class.is-active]="paused()"
+        title="Пауза полёта времени"
+        (click)="togglePause.emit()"
+      >
+        {{ paused() ? '▶ Полёт' : '⏸ Пауза' }}
+      </button>
+
+      <!-- Environment -->
+      <select
+        class="hud-select"
+        aria-label="Среда подключения Lemon Core"
+        [ngModel]="activeEnvKey()"
+        (ngModelChange)="envChange.emit($event)"
+      >
+        @for (opt of envOptions(); track opt.key) {
+          <option [value]="opt.key">{{ opt.shortLabel }}</option>
+        }
+      </select>
+
+      <button
+        type="button"
+        class="hud-btn hud-btn--icon"
+        [class.animate-spin]="loading()"
+        title="Перезагрузить 24ч реплей NATS"
+        aria-label="Обновить 24ч реплей"
+        (click)="reconnect.emit()"
+      >
+        ↻
+      </button>
+
+      <!-- Tauri desktop window controls -->
+      @if (isDesktop()) {
+        <button
+          type="button"
+          class="hud-btn"
+          [class.is-active]="alwaysOnTop()"
+          title="Закрепить окно поверх всех окон"
+          (click)="toggleAlwaysOnTop.emit()"
+        >
+          📍
+        </button>
+        <div class="hud-segment" role="group" aria-label="Размер окна">
+          <button
+            type="button"
+            class="hud-seg-btn"
+            [class.is-active]="windowPreset() === 'rail'"
+            title="Узкая вертикальная труба сбоку экрана"
+            (click)="presetChange.emit('rail')"
+          >
+            ▯
+          </button>
+          <button
+            type="button"
+            class="hud-seg-btn"
+            [class.is-active]="windowPreset() === 'cockpit'"
+            title="Кокпит (стандарт)"
+            (click)="presetChange.emit('cockpit')"
+          >
+            ▣
+          </button>
+          <button
+            type="button"
+            class="hud-seg-btn"
+            [class.is-active]="windowPreset() === 'ribbon'"
+            title="Широкая 24ч лента"
+            (click)="presetChange.emit('ribbon')"
+          >
+            ▭
+          </button>
+        </div>
+      }
+    </div>
+  </div>
+
+  <!-- Row 2: Domain color filter pills, project filter & search -->
+  <div class="hud-topbar__filters">
+    <div class="hud-domain-strip no-scrollbar" role="group" aria-label="Фильтр по доменам событий">
+      <button
+        type="button"
+        class="domain-pill"
+        [class.is-active]="activeDomain() === 'all'"
+        (click)="domainChange.emit('all')"
+      >
+        <span>✦ Все</span>
+        <span class="domain-pill__cnt">{{ totalInWindow() }}</span>
+      </button>
+
+      @for (dom of domains; track dom.kind) {
+        @let cnt = domainCounts()[dom.kind];
+        <button
+          type="button"
+          class="domain-pill"
+          [class.is-active]="activeDomain() === dom.kind"
+          [style.--dom-accent]="dom.accentHex"
+          [title]="dom.label + ' (' + cnt + ' за 24ч)'"
+          (click)="domainChange.emit(dom.kind)"
+        >
+          <span>{{ dom.icon }} {{ dom.shortLabel }}</span>
+          @if (cnt > 0) {
+            <span class="domain-pill__cnt">{{ cnt }}</span>
+          }
+        </button>
+      }
+    </div>
+
+    <div class="hud-search-group">
+      <select
+        class="hud-select hud-select--compact"
+        aria-label="Фильтр по проекту"
+        [ngModel]="activeProject()"
+        (ngModelChange)="projectChange.emit($event)"
+      >
+        <option value="all">Все проекты</option>
+        @for (p of projects(); track p) {
+          <option [value]="p">{{ p }}</option>
+        }
+      </select>
+
+      <div class="hud-search-box">
+        <span aria-hidden="true" class="opacity-60">🔍</span>
+        <input
+          type="search"
+          class="hud-search-input"
+          placeholder="Поиск по топику или тексту…"
+          [ngModel]="searchQuery()"
+          (ngModelChange)="searchChange.emit($event)"
+          aria-label="Поиск событий"
+        />
+      </div>
+    </div>
+  </div>
+</header>

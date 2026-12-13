@@ -1,0 +1,99 @@
+@let ev = event();
+@let meta = domainMeta();
+
+<section
+  class="inspector-card"
+  role="dialog"
+  aria-label="Инспектор события NATS"
+  [style.--insp-accent]="meta.accentHex"
+>
+  <header class="inspector-card__head">
+    <div class="flex min-w-0 items-center gap-2.5">
+      <span class="inspector-card__icon" aria-hidden="true">{{ meta.icon }}</span>
+      <div class="min-w-0">
+        <div class="flex items-center gap-1.5">
+          <span class="inspector-card__domain">{{ meta.label }}</span>
+          @if (ev.scheduled) {
+            <span class="inspector-card__pill inspector-card__pill--plan">☄️ План</span>
+          }
+          @if (ev.statusBadge) {
+            <span class="inspector-card__pill">{{ ev.statusBadge }}</span>
+          }
+        </div>
+        <h3 class="inspector-card__title">{{ ev.title }}</h3>
+      </div>
+    </div>
+
+    <button
+      type="button"
+      class="inspector-card__close"
+      aria-label="Закрыть инспектор"
+      (click)="close.emit()"
+    >
+      ✕
+    </button>
+  </header>
+
+  <div class="inspector-card__meta">
+    <button
+      type="button"
+      class="inspector-card__proj-btn"
+      title="Отфильтровать трубу по этому проекту"
+      (click)="filterByProject.emit(ev.projectSlug)"
+    >
+      📦 {{ ev.projectSlug }}
+    </button>
+    <span>🕒 {{ exactTime() }} ({{ relativeTime() }})</span>
+    @if (ev.actorName) {
+      <span>👤 {{ ev.actorName }}</span>
+    }
+    @if (ev.raw?.seq) {
+      <span class="font-mono opacity-75">#{{ ev.raw?.seq }}</span>
+    }
+  </div>
+
+  <div class="inspector-card__topic-row">
+    <code class="inspector-card__topic">{{ ev.topic }}</code>
+    <button type="button" class="inspector-card__copy-btn" (click)="copyText('topic')">
+      {{ copiedState() === 'topic' ? '✓ Скопировано' : '📋 Topic' }}
+    </button>
+    @if (payloadJson()) {
+      <button type="button" class="inspector-card__copy-btn" (click)="copyText('json')">
+        {{ copiedState() === 'json' ? '✓ JSON' : '🧾 JSON' }}
+      </button>
+    }
+  </div>
+
+  @if (ev.thumbnailUrl) {
+    <div class="mt-2 overflow-hidden rounded-xl border border-white/10 bg-black/30">
+      <img [src]="ev.thumbnailUrl" alt="Превью медиа" class="max-h-36 w-full object-contain" />
+    </div>
+  }
+
+  @if (clusterEvents(); as group) {
+    @if (group.length > 1) {
+      <div class="mt-2.5">
+        <div class="mb-1 text-[10px] font-bold uppercase tracking-wider opacity-70">
+          События в этом временном слоте ({{ group.length }})
+        </div>
+        <div class="scroll-thin flex max-h-24 flex-col gap-1 overflow-y-auto pr-1">
+          @for (item of group; track item.id) {
+            <button
+              type="button"
+              class="inspector-card__cluster-item"
+              [class.is-active]="item.id === ev.id"
+              (click)="selectClusterItem.emit(item)"
+            >
+              <span class="truncate">{{ item.title }}</span>
+              <span class="shrink-0 font-mono text-[10px] opacity-70">{{ item.projectSlug }}</span>
+            </button>
+          }
+        </div>
+      </div>
+    }
+  }
+
+  @if (payloadJson(); as json) {
+    <pre class="inspector-card__json scroll-thin">{{ json }}</pre>
+  }
+</section>
