@@ -1,0 +1,15 @@
+{
+  "name": "@lemon/contracts",
+  "version": "0.1.0",
+  "description": "Zero-dependency shared domain contracts, enums, constants, XP/PP formulas, and bus envelopes for Lemon Stack",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "test": "npm run build && node --test test/*.test.mjs"
+  },
+  "dependencies": {},
+  "devDependencies": {
+    "typescript": "^5.5.0"
+  }
+}
