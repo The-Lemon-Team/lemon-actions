@@ -182,6 +182,33 @@ export function formatClockTime(ms: number, withSeconds = false): string {
   }
 }
 
+export function formatShortDate(ms: number): string {
+  try {
+    return new Intl.DateTimeFormat('ru-RU', {
+      day: '2-digit',
+      month: 'short',
+    })
+      .format(new Date(ms))
+      .replace(/\.$/, '');
+  } catch {
+    return '';
+  }
+}
+
+export function formatDayHeading(ms: number, nowMs: number): string {
+  const target = new Date(ms);
+  const now = new Date(nowMs);
+  const tKey = `${target.getFullYear()}-${target.getMonth()}-${target.getDate()}`;
+  const nKey = `${now.getFullYear()}-${now.getMonth()}-${now.getDate()}`;
+  const y = new Date(now);
+  y.setDate(y.getDate() - 1);
+  const yKey = `${y.getFullYear()}-${y.getMonth()}-${y.getDate()}`;
+  const short = formatShortDate(ms);
+  if (tKey === nKey) return `Сегодня · ${short}`;
+  if (tKey === yKey) return `Вчера · ${short}`;
+  return short;
+}
+
 export function formatRelativeFlightTime(deltaMs: number): string {
   const absSec = Math.round(Math.abs(deltaMs) / 1000);
   if (absSec < 45) return 'сейчас';
@@ -393,11 +420,19 @@ export function buildRulerTicks(
     { id: '-20h', label: '-20ч', deltaMs: -20 * 3600_000, isMajor: true },
   ];
 
-  return defs.map((d) => ({
-    ...d,
-    clockHint: formatClockTime(focusMs + d.deltaMs),
-    axisPct: deltaMsToAxisPct(d.deltaMs, orientation, scaleMode),
-  }));
+  let lastDate = '';
+  return defs.map((d) => {
+    const ts = focusMs + d.deltaMs;
+    const dateStr = formatShortDate(ts);
+    const showDate = d.isNow || d.id === '+4h' || d.id === '-20h' || (lastDate !== '' && dateStr !== lastDate);
+    lastDate = dateStr;
+    return {
+      ...d,
+      clockHint: formatClockTime(ts),
+      dateHint: showDate ? dateStr : undefined,
+      axisPct: deltaMsToAxisPct(d.deltaMs, orientation, scaleMode),
+    };
+  });
 }
 
 /**

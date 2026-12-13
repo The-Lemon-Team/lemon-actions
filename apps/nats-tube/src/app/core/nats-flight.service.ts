@@ -26,9 +26,25 @@ import {
   TubeOrientation,
   TubeRulerTick,
   TubeScaleMode,
+  TubeViewMode,
 } from './tube-types';
 
 const NOISY_ONLY_PROJECTS = new Set(['projectarium', 'lemon-projectarium', 'lemon-watchers']);
+const VIEW_MODE_STORAGE_KEY = 'lemon_nats_tube_view_mode_v1';
+
+function resolveInitialViewMode(): TubeViewMode {
+  if (typeof window !== 'undefined') {
+    const param = new URLSearchParams(window.location.search).get('view');
+    if (param === 'feed' || param === 'horizontal' || param === 'vertical') return param;
+    try {
+      const saved = window.localStorage.getItem(VIEW_MODE_STORAGE_KEY);
+      if (saved === 'feed' || saved === 'horizontal' || saved === 'vertical') return saved;
+    } catch {
+      // ignore storage errors
+    }
+  }
+  return 'vertical';
+}
 
 @Injectable({ providedIn: 'root' })
 export class NatsFlightService implements OnDestroy {
@@ -49,7 +65,10 @@ export class NatsFlightService implements OnDestroy {
   readonly paused = signal(false);
 
   // ── Visual / UX State ──
-  readonly orientation = signal<TubeOrientation>('vertical');
+  readonly viewMode = signal<TubeViewMode>(resolveInitialViewMode());
+  readonly orientation = computed<TubeOrientation>(() =>
+    this.viewMode() === 'horizontal' ? 'horizontal' : 'vertical',
+  );
   readonly scaleMode = signal<TubeScaleMode>('warp');
   readonly density = signal<ChipDensityMode>('simple');
   readonly showNoisy = signal(false);
@@ -146,6 +165,17 @@ export class NatsFlightService implements OnDestroy {
       this.density() === 'orb' ? 68 : this.density() === 'simple' ? 56 : 42,
     ),
   );
+
+  readonly feedEvents = computed<TubeEventItem[]>(() => {
+    const focus = this.focusMs();
+    return this.filteredEvents()
+      .filter((ev) => {
+        const delta = ev.timestampMs - focus;
+        return delta <= TUBE_FUTURE_MS && delta >= -TUBE_PAST_MS;
+      })
+      .sort((a, b) => b.timestampMs - a.timestampMs)
+      .slice(0, 260);
+  });
 
   readonly rulerTicks = computed<TubeRulerTick[]>(() =>
     buildRulerTicks(this.focusMs(), this.orientation(), this.scaleMode(), this.isOffCenter()),
@@ -440,8 +470,18 @@ export class NatsFlightService implements OnDestroy {
     this.inspectedCluster.set(chip.clusterEvents.length > 1 ? chip.clusterEvents : null);
   }
 
+  setViewMode(mode: TubeViewMode): void {
+    this.viewMode.set(mode);
+    try {
+      localStorage.setItem(VIEW_MODE_STORAGE_KEY, mode);
+    } catch {
+      // ignore
+    }
+  }
+
   inspectEventDirect(ev: TubeEventItem): void {
-    this.selectedChipId.set(ev.id);
+    this.selectedChipId.set(this.selectedChipId() === ev.id ? null : ev.id);
+    this.inspectedCluster.set(null);
   }
 
   ngOnDestroy(): void {

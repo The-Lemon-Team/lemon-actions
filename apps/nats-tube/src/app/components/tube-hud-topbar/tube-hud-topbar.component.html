@@ -29,48 +29,59 @@
     </div>
 
     <div class="hud-controls">
-      <!-- Vertical Spiral Tube vs Horizontal 24h Ribbon -->
-      <div class="hud-segment" role="group" aria-label="Ориентация полёта">
+      <!-- Vertical Spiral Tube vs Horizontal 24h Ribbon vs Quick Chat Feed -->
+      <div class="hud-segment" role="group" aria-label="Режим отображения">
         <button
           type="button"
           class="hud-seg-btn"
-          [class.is-active]="orientation() === 'vertical'"
+          [class.is-active]="viewMode() === 'vertical'"
           title="Вертикальная Спиральная труба (корабль летит вверх сквозь время)"
-          (click)="orientationChange.emit('vertical')"
+          (click)="viewModeChange.emit('vertical')"
         >
           🚀 Труба
         </button>
         <button
           type="button"
           class="hud-seg-btn"
-          [class.is-active]="orientation() === 'horizontal'"
+          [class.is-active]="viewMode() === 'horizontal'"
           title="Горизонтальная 24ч лента-корабль"
-          (click)="orientationChange.emit('horizontal')"
+          (click)="viewModeChange.emit('horizontal')"
         >
           🛸 Лента
         </button>
+        <button
+          type="button"
+          class="hud-seg-btn"
+          [class.is-active]="viewMode() === 'feed'"
+          title="Простая лента событий NATS в стиле Lemon Quick Chat"
+          (click)="viewModeChange.emit('feed')"
+        >
+          📋 Поток
+        </button>
       </div>
 
-      <!-- Warp lens vs linear 24h -->
-      <button
-        type="button"
-        class="hud-btn"
-        [class.is-active]="scaleMode() === 'warp'"
-        [title]="scaleMode() === 'warp' ? 'Линза СЕЙЧАС: крупнее рядом с кораблём, весь 24ч хвост виден' : 'Линейная шкала: каждый час равен по размеру'"
-        (click)="scaleModeChange.emit(scaleMode() === 'warp' ? 'linear' : 'warp')"
-      >
-        {{ scaleMode() === 'warp' ? '🔮 Линза' : '📏 Линия 24ч' }}
-      </button>
+      @if (viewMode() !== 'feed') {
+        <!-- Warp lens vs linear 24h -->
+        <button
+          type="button"
+          class="hud-btn"
+          [class.is-active]="scaleMode() === 'warp'"
+          [title]="scaleMode() === 'warp' ? 'Линза СЕЙЧАС: крупнее рядом с кораблём, весь 24ч хвост виден' : 'Линейная шкала: каждый час равен по размеру'"
+          (click)="scaleModeChange.emit(scaleMode() === 'warp' ? 'linear' : 'warp')"
+        >
+          {{ scaleMode() === 'warp' ? '🔮 Линза' : '📏 Линия 24ч' }}
+        </button>
 
-      <!-- Chip density -->
-      <button
-        type="button"
-        class="hud-btn"
-        title="Переключить плотность чипсов (Красочные / Компакт / Орбиты)"
-        (click)="cycleDensity()"
-      >
-        {{ densityLabel() }}
-      </button>
+        <!-- Chip density -->
+        <button
+          type="button"
+          class="hud-btn"
+          title="Переключить плотность чипсов (Простые / Детали / Точки)"
+          (click)="cycleDensity()"
+        >
+          {{ densityLabel() }}
+        </button>
+      }
 
       <!-- Theme -->
       <button

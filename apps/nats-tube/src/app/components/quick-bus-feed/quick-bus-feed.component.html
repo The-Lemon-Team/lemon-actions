@@ -1,0 +1,129 @@
+<section class="qfeed-shell" aria-label="Простая лента событий шины NATS">
+  <!-- Compact Quick-Chat Status Bar -->
+  <div class="qfeed-bar">
+    <div class="flex items-center gap-2">
+      <span class="qfeed-bar__title">📋 Простая лента NATS · 24ч</span>
+      <span class="qfeed-bar__count">{{ events().length }}</span>
+    </div>
+    <div class="qfeed-bar__meta">
+      <span>{{ connected() ? '🟢 SSE Live' : '🟡 Offline' }}</span>
+      @if (eventsPerMin() > 0) {
+        <span class="font-mono text-amber-300">{{ eventsPerMin() }}/мин</span>
+      }
+      <span class="hidden sm:inline opacity-70">Клик по строке → JSON инспектор</span>
+    </div>
+  </div>
+
+  <!-- Ultra-Fast Native Scrollable Diary Timeline Feed -->
+  <div class="qfeed-scroll scroll-thin" aria-live="polite">
+    <div class="qfeed-column">
+      @for (sec of sections(); track sec.id) {
+        <div
+          class="qfeed-section"
+          [class.qfeed-section--future]="sec.isFuture"
+          [id]="sec.id"
+        >
+          <div
+            class="qfeed-divider"
+            [class.qfeed-divider--future]="sec.isFuture"
+            [class.qfeed-divider--recent]="sec.isRecent"
+          >
+            <div class="flex items-center gap-2 min-w-0">
+              <span class="qfeed-divider__date">{{ sec.dateLabel }}</span>
+              <span class="opacity-45">·</span>
+              <span class="qfeed-divider__label">{{ sec.label }}</span>
+            </div>
+            <span class="qfeed-divider__count">{{ sec.items.length }}</span>
+          </div>
+
+          <div class="qfeed-list">
+            @for (ev of sec.items; track ev.id) {
+              @let meta = metaFor(ev);
+              <div class="qfeed-entry" [style.--row-accent]="meta.accentHex">
+                <!-- Lemon-Boards Diary Left Dashed Timeline Rail (Time + Date + Dot) -->
+                <div class="qfeed-rail" aria-hidden="true">
+                  <span class="qfeed-rail__time" [class.qfeed-rail__time--plan]="ev.scheduled">
+                    {{ clockTime(ev.timestampMs) }}
+                  </span>
+                  <span class="qfeed-rail__date">{{ shortDate(ev.timestampMs) }}</span>
+                  <span class="qfeed-rail__dot"></span>
+                </div>
+
+                <!-- Event Message Card -->
+                <article
+                  class="qfeed-row"
+                  role="button"
+                  tabindex="0"
+                  [class.qfeed-row--selected]="selectedId() === ev.id"
+                  [class.qfeed-row--scheduled]="ev.scheduled"
+                  (click)="selectEvent.emit(ev)"
+                  (keydown.enter)="selectEvent.emit(ev)"
+                >
+                  <div class="qfeed-row__icon" aria-hidden="true">
+                    @if (ev.domainKind === 'media' && ev.thumbnailUrl && !failedThumbs()[ev.id]) {
+                      <img
+                        [src]="ev.thumbnailUrl"
+                        alt=""
+                        class="h-full w-full rounded-[6px] object-cover"
+                        (error)="onThumbError(ev.id)"
+                      />
+                    } @else {
+                      <span>{{ meta.icon }}</span>
+                    }
+                  </div>
+
+                  <div class="qfeed-row__body">
+                    <div class="qfeed-row__top">
+                      <span class="qfeed-row__title">{{ ev.title }}</span>
+                      <span class="qfeed-row__rel">{{ relativeTime(ev.timestampMs) }}</span>
+                    </div>
+
+                    <div class="qfeed-row__sub">
+                      <button
+                        type="button"
+                        class="qfeed-row__proj"
+                        title="Фильтровать по проекту"
+                        (click)="onProjectClick(ev.projectSlug, $event)"
+                      >
+                        {{ ev.projectSlug }}
+                      </button>
+
+                      @if (ev.statusBadge) {
+                        <span class="qfeed-row__status">{{ ev.statusBadge }}</span>
+                      }
+                      @if (ev.actorName) {
+                        <span class="qfeed-row__actor">{{ ev.actorName }}</span>
+                      }
+
+                      <code class="qfeed-row__topic">{{ ev.topic }}</code>
+
+                      <button
+                        type="button"
+                        class="qfeed-row__copy"
+                        title="Копировать NATS topic"
+                        (click)="copyTopic(ev, $event)"
+                      >
+                        {{ copiedId() === ev.id ? '✓' : '📋' }}
+                      </button>
+                    </div>
+                  </div>
+                </article>
+              </div>
+            }
+          </div>
+        </div>
+      } @empty {
+        <div class="qfeed-empty">
+          <div class="mb-2 text-3xl">🍋</div>
+          <h2 class="font-display text-sm font-extrabold">Событий по фильтру нет</h2>
+          <p class="mt-1 max-w-xs text-xs opacity-75">
+            Сбросьте фильтр домена или запустите импульс с пульта внизу, чтобы увидеть события шины в реальном времени.
+          </p>
+          <button type="button" class="qfeed-empty__btn" (click)="spawnWave.emit()">
+            ⚡ Тестовый импульс
+          </button>
+        </div>
+      }
+    </div>
+  </div>
+</section>

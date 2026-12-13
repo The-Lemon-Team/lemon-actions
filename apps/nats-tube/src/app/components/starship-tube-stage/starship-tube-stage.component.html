@@ -111,7 +111,7 @@
     </div>
   }
 
-  <!-- Time Ruler Marks along the tube edge -->
+  <!-- Dashed Diary-style Time Ruler along the tube edge -->
   <div
     class="tube-ruler pointer-events-none"
     [class.tube-ruler--horizontal]="orientation() === 'horizontal'"
@@ -125,8 +125,11 @@
         [style.top.%]="orientation() === 'vertical' ? tick.axisPct : null"
         [style.left.%]="orientation() === 'horizontal' ? tick.axisPct : null"
       >
+        <span class="tube-ruler__dot"></span>
         <span class="tube-ruler__rel">{{ tick.label }}</span>
-        <span class="tube-ruler__clk">{{ tick.clockHint }}</span>
+        <span class="tube-ruler__clk">
+          {{ tick.clockHint }}@if (tick.dateHint) { · {{ tick.dateHint }} }
+        </span>
       </div>
     }
   </div>

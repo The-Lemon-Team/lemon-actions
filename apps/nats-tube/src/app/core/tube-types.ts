@@ -9,6 +9,7 @@ export type EventDomainKind =
   | 'core';
 
 export type TubeOrientation = 'vertical' | 'horizontal';
+export type TubeViewMode = 'vertical' | 'horizontal' | 'feed';
 export type TubeScaleMode = 'warp' | 'linear';
 export type ChipDensityMode = 'simple' | 'detailed' | 'orb';
 export type TubeThemeKey = 'deep-cosmos' | 'nebula' | 'day-orbit';
@@ -134,6 +135,7 @@ export interface TubeRulerTick {
   id: string;
   label: string;
   clockHint: string;
+  dateHint?: string;
   axisPct: number;
   deltaMs: number;
   isNow?: boolean;

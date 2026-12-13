@@ -8,9 +8,9 @@ import {
   ServerEnvKey,
   ServerEnvOption,
   TauriWindowPreset,
-  TubeOrientation,
   TubeScaleMode,
   TubeThemeKey,
+  TubeViewMode,
 } from '../../core/tube-types';
 
 @Component({
@@ -30,7 +30,7 @@ export class TubeHudTopbarComponent {
   readonly totalInWindow = input(0);
   readonly totalPublished = input(0);
 
-  readonly orientation = input<TubeOrientation>('vertical');
+  readonly viewMode = input<TubeViewMode>('vertical');
   readonly scaleMode = input<TubeScaleMode>('warp');
   readonly density = input<ChipDensityMode>('simple');
   readonly activeTheme = input<TubeThemeKey>('deep-cosmos');
@@ -55,7 +55,7 @@ export class TubeHudTopbarComponent {
   readonly alwaysOnTop = input(false);
   readonly windowPreset = input<TauriWindowPreset>('cockpit');
 
-  readonly orientationChange = output<TubeOrientation>();
+  readonly viewModeChange = output<TubeViewMode>();
   readonly scaleModeChange = output<TubeScaleMode>();
   readonly densityChange = output<ChipDensityMode>();
   readonly themeCycle = output<void>();

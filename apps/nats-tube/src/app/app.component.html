@@ -7,9 +7,9 @@
     [showNoisy]="flight.showNoisy()"
     [eventsPerMin]="flight.eventsPerMin()"
     [noisySuppressed]="flight.noisySuppressedCount()"
-    [totalInWindow]="flight.projectedChips().length"
+    [totalInWindow]="flight.viewMode() === 'feed' ? flight.feedEvents().length : flight.projectedChips().length"
     [totalPublished]="flight.status()?.totalPublished ?? 0"
-    [orientation]="flight.orientation()"
+    [viewMode]="flight.viewMode()"
     [scaleMode]="flight.scaleMode()"
     [density]="flight.density()"
     [activeTheme]="theme.active()"
@@ -23,7 +23,7 @@
     [isDesktop]="tauri.isDesktop"
     [alwaysOnTop]="tauri.alwaysOnTop()"
     [windowPreset]="tauri.windowPreset()"
-    (orientationChange)="flight.orientation.set($event)"
+    (viewModeChange)="flight.setViewMode($event)"
     (scaleModeChange)="flight.scaleMode.set($event)"
     (densityChange)="flight.density.set($event)"
     (themeCycle)="theme.cycle()"
@@ -41,24 +41,37 @@
   <!-- Main Workspace: 24h Starship Spiral Tube + 24h Activity Heatmap Scrubber -->
   <main
     class="tube-workspace"
-    [class.tube-workspace--horizontal]="flight.orientation() === 'horizontal'"
+    [class.tube-workspace--horizontal]="flight.viewMode() === 'horizontal'"
   >
     <div class="tube-workspace__stage">
-      <app-starship-tube-stage
-        [chips]="flight.projectedChips()"
-        [rulerTicks]="flight.rulerTicks()"
-        [orientation]="flight.orientation()"
-        [density]="flight.density()"
-        [paused]="flight.paused()"
-        [isScrubbing]="flight.isScrubbing()"
-        [isOffCenter]="flight.isOffCenter()"
-        [focusMs]="flight.focusMs()"
-        [selectedChipId]="flight.selectedChipId()"
-        [eventsPerMin]="flight.eventsPerMin()"
-        (selectChip)="flight.selectChip($event)"
-        (returnCenter)="flight.returnToCenter()"
-        (scrubDeltaMs)="flight.shiftTimeOffsetMs($event)"
-      />
+      @if (flight.viewMode() === 'feed') {
+        <app-quick-bus-feed
+          [events]="flight.feedEvents()"
+          [nowMs]="flight.realNowMs()"
+          [selectedId]="flight.selectedChipId()"
+          [connected]="flight.connected()"
+          [eventsPerMin]="flight.eventsPerMin()"
+          (selectEvent)="flight.inspectEventDirect($event)"
+          (filterProject)="onFilterByProject($event)"
+          (spawnWave)="flight.spawnDemoWave()"
+        />
+      } @else {
+        <app-starship-tube-stage
+          [chips]="flight.projectedChips()"
+          [rulerTicks]="flight.rulerTicks()"
+          [orientation]="flight.orientation()"
+          [density]="flight.density()"
+          [paused]="flight.paused()"
+          [isScrubbing]="flight.isScrubbing()"
+          [isOffCenter]="flight.isOffCenter()"
+          [focusMs]="flight.focusMs()"
+          [selectedChipId]="flight.selectedChipId()"
+          [eventsPerMin]="flight.eventsPerMin()"
+          (selectChip)="flight.selectChip($event)"
+          (returnCenter)="flight.returnToCenter()"
+          (scrubDeltaMs)="flight.shiftTimeOffsetMs($event)"
+        />
+      }
 
       @if (flight.selectedEvent(); as selected) {
         <div class="tube-workspace__inspector">
@@ -76,10 +89,10 @@
 
     <app-time-rail-scrubber
       [bins]="flight.activityBins()"
-      [orientation]="flight.orientation()"
+      [orientation]="flight.viewMode() === 'horizontal' ? 'horizontal' : 'vertical'"
       [isOffCenter]="flight.isOffCenter()"
       [offsetLabel]="offsetLabel()"
-      (jumpHours)="flight.jumpToRelativeHours($event)"
+      (jumpHours)="onRailJumpHours($event)"
       (returnCenter)="flight.returnToCenter()"
     />
   </main>
