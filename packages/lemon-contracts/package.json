@@ -4,6 +4,7 @@
   "description": "Zero-dependency shared domain contracts, enums, constants, XP/PP formulas, and bus envelopes for Lemon Stack",
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
+  "files": ["dist", "src"],
   "scripts": {
     "build": "tsc -p tsconfig.json",
     "test": "npm run build && node --test test/*.test.mjs"
