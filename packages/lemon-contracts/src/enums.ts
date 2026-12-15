@@ -131,3 +131,147 @@ export const GUILD_RANK_LEVEL_HINTS: ReadonlyArray<{ rank: GuildRank; minLevel: 
 ];
 
 export type VisibilityScope = 'PUBLIC' | 'PRIVATE';
+
+/** Canonical employee specializations across LemonStack (distinct from elemental Tower affiliation). */
+export const HERO_SPECIALIZATIONS = [
+  'DEVELOPER',
+  'ARCHITECT',
+  'MANAGER',
+  'ANALYST',
+  'QA',
+  'DESIGNER',
+  'DEVOPS',
+  'WRITER',
+] as const;
+
+export type HeroSpecialization = (typeof HERO_SPECIALIZATIONS)[number];
+
+export interface HeroSpecializationMeta {
+  id: HeroSpecialization;
+  label: string;
+  shortLabel: string;
+  emoji: string;
+  icon: string;
+  accent: string;
+}
+
+export const HERO_SPECIALIZATION_META: Record<HeroSpecialization, HeroSpecializationMeta> = {
+  DEVELOPER: {
+    id: 'DEVELOPER',
+    label: 'Программист',
+    shortLabel: 'Разработка',
+    emoji: '💻',
+    icon: 'code',
+    accent: '#06b6d4',
+  },
+  ARCHITECT: {
+    id: 'ARCHITECT',
+    label: 'Архитектор',
+    shortLabel: 'Архитектура',
+    emoji: '📐',
+    icon: 'account_tree',
+    accent: '#6366f1',
+  },
+  MANAGER: {
+    id: 'MANAGER',
+    label: 'Менеджер / Лид',
+    shortLabel: 'Менеджмент',
+    emoji: '🧭',
+    icon: 'groups',
+    accent: '#f59e0b',
+  },
+  ANALYST: {
+    id: 'ANALYST',
+    label: 'Аналитик / Стратег',
+    shortLabel: 'Аналитика',
+    emoji: '📊',
+    icon: 'analytics',
+    accent: '#10b981',
+  },
+  QA: {
+    id: 'QA',
+    label: 'Тестировщик / QA',
+    shortLabel: 'QA / Приёмка',
+    emoji: '🎯',
+    icon: 'verified',
+    accent: '#f43f5e',
+  },
+  DESIGNER: {
+    id: 'DESIGNER',
+    label: 'Дизайнер / UI-UX',
+    shortLabel: 'Дизайн',
+    emoji: '🎨',
+    icon: 'palette',
+    accent: '#8b5cf6',
+  },
+  DEVOPS: {
+    id: 'DEVOPS',
+    label: 'Инфраструктура / DevOps',
+    shortLabel: 'DevOps',
+    emoji: '⚙️',
+    icon: 'dns',
+    accent: '#64748b',
+  },
+  WRITER: {
+    id: 'WRITER',
+    label: 'Лор / Документация',
+    shortLabel: 'Контент',
+    emoji: '📜',
+    icon: 'auto_stories',
+    accent: '#ec4899',
+  },
+};
+
+export function normalizeHeroSpecialization(raw: unknown): HeroSpecialization | null {
+  if (typeof raw !== 'string') return null;
+  const upper = raw.trim().toUpperCase();
+  if (upper === 'TESTER' || upper === 'QC') return 'QA';
+  if (upper === 'DEV' || upper === 'ENGINEER' || upper === 'PROGRAMMER' || upper === 'CODER') return 'DEVELOPER';
+  if (upper === 'PM' || upper === 'LEAD' || upper === 'COORDINATOR') return 'MANAGER';
+  if (upper === 'UX' || upper === 'UI') return 'DESIGNER';
+  return (HERO_SPECIALIZATIONS as readonly string[]).includes(upper) ? (upper as HeroSpecialization) : null;
+}
+
+/** How a hero participates in collaborative dialogues and team workflows. */
+export const HERO_WORK_MODES = ['LEAD', 'EXECUTOR', 'ADVISOR', 'REVIEWER'] as const;
+export type HeroWorkMode = (typeof HERO_WORK_MODES)[number];
+
+export interface HeroWorkModeMeta {
+  id: HeroWorkMode;
+  label: string;
+  emoji: string;
+  dialogueHint: string;
+}
+
+export const HERO_WORK_MODE_META: Record<HeroWorkMode, HeroWorkModeMeta> = {
+  LEAD: {
+    id: 'LEAD',
+    label: 'Координатор',
+    emoji: '👑',
+    dialogueHint: 'Задаёт вектор, распределяет роли и принимает решения',
+  },
+  EXECUTOR: {
+    id: 'EXECUTOR',
+    label: 'Исполнитель',
+    emoji: '⚡',
+    dialogueHint: 'Берёт задачу в работу и доводит до рабочего артефакта',
+  },
+  ADVISOR: {
+    id: 'ADVISOR',
+    label: 'Советник',
+    emoji: '🧭',
+    dialogueHint: 'Подсвечивает риски, парадоксы, альтернативы и системные связи',
+  },
+  REVIEWER: {
+    id: 'REVIEWER',
+    label: 'Ревьюер / Приёмка',
+    emoji: '🔎',
+    dialogueHint: 'Проверяет качество, контракты, эстетику и соответствие цели',
+  },
+};
+
+export function normalizeHeroWorkMode(raw: unknown): HeroWorkMode | null {
+  if (typeof raw !== 'string') return null;
+  const upper = raw.trim().toUpperCase();
+  return (HERO_WORK_MODES as readonly string[]).includes(upper) ? (upper as HeroWorkMode) : null;
+}
